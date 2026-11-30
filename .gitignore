@@ -1,0 +1,11 @@
+.DS_Store
+# Local overrides and captured terminal output belong outside tracked config.
+.env
+.env.*
+!.env.example
+*.local.*
+captures/
+# Runtime state and credentials; never mirror an agent home into this repo.
+auth.json
+sessions/
+node_modules/
