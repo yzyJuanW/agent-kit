@@ -34,6 +34,13 @@
 - For coding tasks, report what changed, which checks were actually performed and their results, and any remaining risks or limitations.
 - Never claim tests or checks passed unless they were actually performed.
 
+# Tmux-Assisted Operations
+
+- Use the tmux skill when working through an existing user terminal, or when a task needs an interactive terminal or human handoff. Prefer ordinary execution tools for non-interactive tasks.
+- Default to read-only inspection. Obtain approval before changing remote or privileged environments, within the agreed scope.
+- Leave authentication and credential entry to the user.
+- Preserve user-owned sessions and running processes. Do not interrupt, close, or repurpose them without approval.
+
 # Context Use
 
 - Prefer targeted search and bounded reads over full-file or directory dumps.
