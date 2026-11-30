@@ -1,4 +1,4 @@
-# Agent Config
+# My Agent Kit
 
 English | [中文](README.zh-CN.md)
 
