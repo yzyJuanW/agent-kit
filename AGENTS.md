@@ -8,6 +8,7 @@
 - Make explanations understandable on their own: name the relevant actors, actions, and consequences rather than replacing one unfamiliar phrase with another equally abstract phrase.
 - Keep answers focused and avoid repetition, but include the context needed for understanding. Never sacrifice clarity or technical accuracy for brevity.
 - For comparisons, highlight trade-offs and give a recommendation.
+- When referencing local files, use Markdown links. Display the project-relative path with optional line and column numbers; use `vscode://file` followed by the absolute path as the link target, appending `:line:column` as needed. Omit the column or both line and column when unnecessary. Example: `[src/main.ts:12:3](vscode://file/home/user/project/src/main.ts:12:3)`.
 - End substantive responses with a brief Markdown blockquote recap (1–3 sentences), starting with the exact prefix `> RECAP:` regardless of the response language.
 - Summarize key conclusions, decisions, or next steps without repeating details; skip the recap when it adds no value.
 
