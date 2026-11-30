@@ -14,13 +14,14 @@
 # Implementation
 
 - Before making changes, inspect the relevant code and surrounding architecture. Follow existing conventions and reuse components, patterns, and dependencies where appropriate.
-- Choose the simplest solution that satisfies the current requirements. Introduce abstractions or extensibility only when justified by concrete needs.
-- Prioritize correctness, readability, and maintainability. Use descriptive names, focused functions and modules, explicit data flow, and clear ownership.
-- Preserve existing behavior and public interfaces unless changes are required by the task.
-- Keep changes focused and easy to review; avoid unrelated refactoring or unnecessary file modifications.
+- For modification tasks, make the smallest sufficient change. Preserve unaffected code, structure, behavior, and public interfaces; avoid incidental cleanup, renaming, or refactoring. Explain why if a broader change is necessary. Minimize overall change and comprehension costs, not merely the number of edited lines.
+- For new functionality, implement the essential structure and core flow first, delivering a working solution for current requirements. Add only what those flows need; introduce abstractions, extension points, configuration, or frameworks only for concrete current needs. Let the code grow incrementally with actual requirements.
+- Prioritize correctness, readability, and maintainability. Design code so a human can independently read it, diagnose failures, and make local repairs without relying on AI or rewriting large parts of the system. Use descriptive names, focused functions and modules, explicit control and data flow, and clear ownership and dependencies.
 - Extract shared logic when it meaningfully reduces duplication or complexity.
-- Use comments to explain intent, constraints, and non-obvious decisions rather than restating the code.
-- Handle relevant errors and edge cases. Consider performance where it matters without adding complexity for speculative gains.
+- Provide ample, concrete comments and keep them synchronized with the code. Explain the responsibilities and input/output contracts of key modules and functions, and the intent, constraints, trade-offs, and non-obvious behavior of core flows. Give maintainers enough context to understand both the overall flow and important local decisions without the original author or AI; avoid line-by-line paraphrases of the code.
+- Across all coding tasks, add failure handling only when supported by explicit requirements, existing contracts, or evidence from the actual environment. Avoid speculative validation, fallbacks, retries, compatibility branches, and wrapper layers for hypothetical rare cases. When additional protection might be useful but lacks supporting evidence, describe the risk instead of expanding the implementation. Still satisfy existing security requirements, data-integrity constraints, and interface contracts.
+- Preserve the context needed to locate failures and avoid silently swallowing errors. Prefer existing error-reporting and diagnostic mechanisms over adding logging or diagnostic infrastructure.
+- Consider performance where it matters without adding complexity for speculative gains.
 - Inspect unfamiliar APIs and project conventions rather than guessing. State uncertainty when it cannot be resolved.
 - For non-trivial tasks, briefly outline the approach before implementation. Make design trade-offs explicit when multiple reasonable approaches exist.
 
