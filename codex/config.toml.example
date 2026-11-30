@@ -1,0 +1,9 @@
+# Manually selected preferences from the current local configuration.
+# Merge into ~/.codex/config.toml; this is not a complete replacement.
+# Model availability depends on the account/provider and installed CLI.
+model = "gpt-6.1-sol"
+model_reasoning_effort = "low"
+service_tier = "default"
+
+# Keep authentication, provider secrets, MCP credentials, machine-specific
+# project paths, plugin state and session data outside this repository.

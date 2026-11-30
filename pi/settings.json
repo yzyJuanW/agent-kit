@@ -1,0 +1,13 @@
+{
+  "packages": [
+    "npm:@ff-labs/pi-fff",
+    "npm:pi-web-access",
+    "npm:pi-open-tui",
+    "npm:pi-memory",
+    "npm:@narumitw/pi-plan-mode",
+    "npm:pi-better-render"
+  ],
+  "defaultProvider": "deepseek",
+  "defaultModel": "deepseek-flash",
+  "hideThinkingBlock": true
+}
