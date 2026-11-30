@@ -37,6 +37,19 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 不要把全局 settings 文件软链接到本仓库：Pi 会向其写入设备和更新状态。这里保存的是配置输入，不是运行状态。包暂未锁版本；需要复现特定版本时再固定实际验证过的版本。模型名称及 provider 必须在目标机器可用；认证单独配置。
 
+#### Eva 浅色与深色主题
+
+`pi/themes/eva-light.json` 和 `pi/themes/eva-dark.json` 以 Pi 内置浅色/深色主题为基础，采用 Eva Theme 的蓝色、正文色和 HTML 导出页面背景色，并非完整移植。Logo 和布局不变；open-tui 自动沿用 Pi 的强调色。
+
+先检查目标目录是否有同名文件；如有，比较并备份后再复制：
+
+```bash
+mkdir -p "$HOME/.pi/agent/themes"
+cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
+```
+
+同步主题后再合并 `pi/settings.json` 的 `theme` 设置，默认是 `eva-light`。执行 `/reload`，通过 `/settings` → Theme 在 `eva-light` 和 `eva-dark` 之间切换。若希望跟随终端明暗自动切换，将 `theme` 设为 `"eva-light/eva-dark"`。Pi 主题不会更改终端本身的背景色，终端也需选择对应的浅色或深色配色。
+
 ### Codex
 
 将 `codex/config.toml.example` 中仍适用的偏好合并到 `~/.codex/config.toml`。保留目标机器自己的 MCP、插件、路径与账号配置；模型是否可用由实际账号/provider 决定。不要直接覆盖整个配置文件。

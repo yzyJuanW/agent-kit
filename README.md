@@ -37,6 +37,19 @@ Merge the desired keys from `pi/settings.json` into `~/.pi/agent/settings.json`,
 
 Do not symlink the global settings file into this repository: Pi writes device and update state to it. This repository stores configuration inputs, not runtime state. Package versions are currently unpinned; pin versions you have actually verified when reproducibility becomes necessary. The configured model and provider must be available on the target machine; configure authentication separately.
 
+#### Eva light and dark themes
+
+`pi/themes/eva-light.json` and `pi/themes/eva-dark.json` use Pi's built-in light/dark themes as a base, with blue accents, foreground colors, and HTML export page backgrounds from Eva Theme. They are not full ports. The logo and layout stay unchanged; open-tui inherits Pi's accent color.
+
+Check for existing files with the same names first; compare and back them up before copying:
+
+```bash
+mkdir -p "$HOME/.pi/agent/themes"
+cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
+```
+
+Install the themes before merging the `theme` setting from `pi/settings.json`, which defaults to `eva-light`. Run `/reload`, then use `/settings` → Theme to switch between `eva-light` and `eva-dark`. To follow the terminal's light/dark appearance automatically, set `theme` to `"eva-light/eva-dark"`. Pi themes do not change the terminal's own background; choose a matching light or dark terminal palette as well.
+
 ### Codex
 
 Merge the preferences that still apply from `codex/config.toml.example` into `~/.codex/config.toml`. Preserve the target machine's MCP, plugin, path, and account settings. Model availability depends on the actual account/provider. Do not overwrite the entire configuration file.
