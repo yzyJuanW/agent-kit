@@ -62,8 +62,11 @@ Workflow:
 
 1. Enter `/tmux-pick`. Discovery and selection make no model calls; the full list stays out of model context.
 2. Move with Up/Down, toggle multiple panes with Space, confirm with Enter, or cancel with Esc. Rows show session/window/pane, program, and local directory; the current row's socket appears below. Navigation, confirmation, and cancellation respect Pi's selector keybindings.
-3. Selected targets are added to the editor as numbered JSON records, **never sent automatically**. Append a task such as “Use the tmux skill; run tests in terminal 1 and only inspect recent errors in terminal 2,” review, then send. Refer to the numbers in the inserted records.
-4. Selected metadata costs input tokens only once submitted. The agent must still verify identity, input state, and permission. Cancellation or confirming without selections adds nothing. Repeated invocation appends another block; remove unwanted older blocks before sending.
+3. Selected targets appear in a pending-tmux widget above the editor, **without changing the draft or sending anything**. Type a task such as “Use the tmux skill; run tests in terminal 1 and only inspect recent errors in terminal 2,” referring to the widget's numbers.
+4. When you submit the next ordinary message (or a `/skill:tmux` skill prompt), the extension appends numbered JSON target records to that prompt and clears the pending selection. These records enter conversation context and cost input tokens. The agent must still verify identity, input state, and permission.
+5. Reopening `/tmux-pick` rediscovers targets and restores still-valid checks, including querying previously specified custom sockets. Confirmation replaces the selection; Esc preserves it; confirming with all items unchecked clears it. `/tmux-clear` clears it directly.
+
+`!`, `!!`, other local slash commands, and non-interactive messages neither attach nor consume pending targets. Pending state is memory-only and is lost on restart, `/reload`, or session replacement. `/reload` does not submit targets, but reloading clears them. Attachments are consumed during input handling; if another extension subsequently intercepts the message or the request fails, they are not automatically restored—select them again.
 
 Discovery covers `/tmp/tmux-<uid>/`, `$TMUX_TMPDIR/tmux-<uid>/`, and the inherited `$TMUX` socket, connecting only to sockets owned by the current user. Missing conventional directories are ignored; stale sockets and query failures produce warnings while other targets remain selectable. No full-disk scans, screen-history capture, or pane input.
 
@@ -80,7 +83,7 @@ export PI_TMUX_SOCKETS='["/absolute/path/socket-a", "/absolute/path/socket-b"]'
 pi
 ```
 
-Pi inherits environment variables at startup; restart after changing them. Identical session names or pane IDs on different servers remain separate targets. Socket path aliases and multiple session views of the same pane are deduplicated. Programs and directories are local hints, not proof of SSH remote identity. This first version has no search, persistent selection, or automatic discovery of sockets at arbitrary paths.
+Pi inherits environment variables at startup; restart after changing them. Identical session names or pane IDs on different servers remain separate targets. Socket path aliases and multiple session views of the same pane are deduplicated. Programs and directories are local hints, not proof of SSH remote identity. There is currently no search, persistent selection, or automatic discovery of sockets at arbitrary paths.
 
 #### Eva light and dark themes
 
@@ -124,6 +127,6 @@ You can also request a separate test session. The agent should immediately provi
 
 Run `bash tests/tmux-smoke.sh`. The test uses a random private socket and an empty tmux configuration. It cleans up only its own test server and leaves existing user sessions untouched. It covers literal input, a unique completion marker with an exit status, large-output capture to a file, and a task continuing to completion after observation times out.
 
-Run `node tests/tmux-pick.mjs` to check the picker (requires globally installed Pi; set `PI_PACKAGE_ROOT` to the Pi package root for a nonstandard installation). It only queries private test servers, covering cross-socket discovery, alias deduplication, identical pane IDs, diagnostics, multi-select/cancellation, draft preservation, and narrow/CJK rendering widths. It makes no model calls.
+Run `node tests/tmux-pick.mjs` to check the picker (requires globally installed Pi; set `PI_PACKAGE_ROOT` to the Pi package root for a nonstandard installation). It only queries private test servers, covering cross-socket discovery, alias deduplication, identical pane IDs, diagnostics, multi-select/cancellation, widget attachments and reselection, one-shot prompt injection, local-command exclusion, session reset, untouched drafts, and narrow/CJK rendering widths. It makes no model calls.
 
 These tests do not cover real SSH/sudo authentication, human handoffs, automatic skill discovery, or full interactive Pi loading/display. Verify those interactively after installation.

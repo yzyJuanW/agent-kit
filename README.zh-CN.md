@@ -62,8 +62,11 @@ ln -s "$REPO/pi/extensions/tmux-pick.ts" "$HOME/.pi/agent/extensions/tmux-pick.t
 
 1. 输入 `/tmux-pick` 并回车。扫描和选择不调用模型，完整列表不进入模型上下文。
 2. 用上下键移动、空格勾选多个 pane，回车确认；Esc 取消。列表展示 session/window/pane、程序和本地目录，下方显示当前行的 socket。上下键、确认和取消遵循 Pi 的选择器键位设置。
-3. 选中的目标以编号 JSON 记录添加到输入框，**不会自动发送**。追加任务，例如「使用 tmux Skill，终端 1 跑测试，终端 2 只查看最近报错」，检查后发送。提示词中的编号以添加后的记录为准。
-4. 选中信息在发送后才消耗输入 token；Agent 仍需检查目标身份、终端状态和操作权限。取消或未勾选时不会添加内容。重复调用会追加新的记录块，发送前删除不需要的旧块。
+3. 选中的目标显示在输入框上方的「待发送 tmux」区域，**不占用输入框，不会自动发送**。输入任务，例如「使用 tmux Skill，终端 1 跑测试，终端 2 只查看最近报错」，按摘要中的编号引用目标。
+4. 发送下一条普通消息（或 `/skill:tmux` 技能提示词）时，插件才把编号 JSON 定位信息附加到提示词，随后清空待发送选择。完整信息会进入本次对话上下文并消耗输入 token；Agent 仍需检查目标身份、终端状态和操作权限。
+5. 再次 `/tmux-pick` 会重新发现目标并恢复仍有效的勾选（也会重新查询之前手动指定的 socket），确认后替换选择；Esc 保留原选择，全部取消勾选并确认则清空。也可用 `/tmux-clear` 直接清空。
+
+`!`、`!!`、其他本地斜杠命令和非交互来源消息不会附加或消耗待发送选择。待发送状态仅保存在内存中，重启、`/reload` 或切换会话后不保留；执行 `/reload` 本身不发送目标，但重新加载会清空状态。附件在输入事件处理时消费，若消息随后被其他扩展拦截或请求失败，不会自动恢复，请重新选择。
 
 自动发现 `/tmp/tmux-<uid>/`、`$TMUX_TMPDIR/tmux-<uid>/` 和继承的 `$TMUX` socket，仅连接当前用户拥有的 socket。不存在的常规目录忽略；失效 socket 或查询失败会提示，其他可用目标仍可选择。不扫描全盘，不读取屏幕历史，也不向 pane 发送输入。
 
@@ -80,7 +83,7 @@ export PI_TMUX_SOCKETS='["/absolute/path/socket-a", "/absolute/path/socket-b"]'
 pi
 ```
 
-环境变量在 Pi 启动时继承，修改后需重新启动。不同 server 中同名 session 或相同 pane ID 会保留为不同目标；同一 socket 的路径别名和同一 pane 的多个 session 展示会去重。程序名和目录仅是本地线索，不代表 SSH 远端身份。第一版不做搜索、持久化选择或任意路径 socket 自动发现。
+环境变量在 Pi 启动时继承，修改后需重新启动。不同 server 中同名 session 或相同 pane ID 会保留为不同目标；同一 socket 的路径别名和同一 pane 的多个 session 展示会去重。程序名和目录仅是本地线索，不代表 SSH 远端身份。目前不做搜索、持久化选择或任意路径 socket 自动发现。
 
 #### Eva 浅色与深色主题
 
@@ -124,6 +127,6 @@ cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
 
 运行 `bash tests/tmux-smoke.sh`。测试使用随机私有 socket 和空 tmux 配置，只清理自己创建的测试 server，不触碰用户现有会话。覆盖字面输入、含退出码的唯一完成标记、大输出落盘，以及停止等待后任务仍能继续完成。
 
-运行 `node tests/tmux-pick.mjs` 检查选择器（需要全局安装 Pi；非标准安装可用 `PI_PACKAGE_ROOT` 指定 Pi 包根目录）。它仅查询私有测试 server，覆盖跨 socket 发现、别名去重、相同 pane ID、错误提示、多选/取消、保留草稿，以及窄屏/中文渲染宽度；不调用模型。
+运行 `node tests/tmux-pick.mjs` 检查选择器（需要全局安装 Pi；非标准安装可用 `PI_PACKAGE_ROOT` 指定 Pi 包根目录）。它仅查询私有测试 server，覆盖跨 socket 发现、别名去重、相同 pane ID、错误提示、多选/取消、附件展示与重选、发送时注入与一次性清空、本地命令排除、会话重置、不修改草稿，以及窄屏/中文渲染宽度；不调用模型。
 
 这些测试不覆盖真实 SSH/sudo 认证、人工交接、Agent 自动发现 Skill 或完整 Pi 交互式加载/显示；这些需要在安装后由用户进行交互验证。

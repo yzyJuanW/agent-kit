@@ -54,48 +54,81 @@ try {
 	assert.ok(timeout.warnings.some((warning) => warning.includes("killed=true")));
 	assert.ok(!targetBlock([{ ...found.targets[0], session: "bad\n\u001b[31m" }]).includes("\u001b"));
 
-	let handler;
-	extension({ exec, registerCommand(name, command) { assert.equal(name, "tmux-pick"); handler = command.handler; } });
+	const commands = {};
+	const events = {};
+	extension({ exec, registerCommand(name, command) { commands[name] = command.handler; }, on(name, handler) { events[name] = handler; } });
 	const saved = process.env.PI_TMUX_SOCKETS;
 	process.env.PI_TMUX_SOCKETS = JSON.stringify(sockets);
 	try {
-		for (const action of ["select", "cancel", "empty", "toggle-off"]) {
-			let draft = "已有任务";
-			const notices = [];
-			await handler("", {
-				mode: "tui",
-				ui: {
-					notify: (message, level) => notices.push({ message, level }),
-					getEditorText: () => draft,
-					setEditorText: (text) => { draft = text; },
-					custom: async (factory) => {
-						let result;
-						const component = factory({ terminal: { rows: 24 }, requestRender() {} }, { fg: (_, text) => text }, getKeybindings(), (value) => { result = value; });
-						for (const width of [20, 80, 160]) {
-							assert.ok(component.render(width).every((line) => visibleWidth(line) <= width));
-						}
-						if (action === "select" || action === "toggle-off") {
-							component.handleInput(" ");
-							assert.ok(component.render(100).some((line) => line.includes("[x]")));
-							if (action === "select") component.handleInput("\u001b[B");
-							component.handleInput(" ");
-						}
-						component.handleInput(action === "cancel" ? "\u001b" : "\r");
-						return result;
-					},
+		let widget;
+		let keys = [];
+		let expectedChecked = 0;
+		const notices = [];
+		const ctx = {
+			mode: "tui",
+			ui: {
+				notify: (message, level) => notices.push({ message, level }),
+				setWidget: (name, lines) => { assert.equal(name, "tmux-pick"); widget = lines; },
+				// Any editor access is a regression: attachments must leave the draft alone.
+				getEditorText: () => assert.fail("read editor"),
+				setEditorText: () => assert.fail("changed editor"),
+				custom: async (factory) => {
+					let result;
+					const component = factory({ terminal: { rows: 24 }, requestRender() {} }, { fg: (_, text) => text }, getKeybindings(), (value) => { result = value; });
+					assert.equal(component.render(160).filter((line) => line.includes("[x]")).length, expectedChecked);
+					for (const width of [20, 80, 160]) {
+						assert.ok(component.render(width).every((line) => visibleWidth(line) <= width));
+					}
+					for (const key of keys) component.handleInput(key);
+					return result;
 				},
-			});
+			},
+		};
+		const pick = async (inputKeys, checked = 0) => {
+			keys = inputKeys;
+			expectedChecked = checked;
+			await commands["tmux-pick"]("", ctx);
 			assert.ok(!notices.some((notice) => notice.level === "error"), JSON.stringify(notices));
-			if (action === "select") {
-				assert.ok(draft.startsWith("已有任务\n\nTmux targets selected locally"));
-				assert.ok(sockets.every((socket) => draft.includes(socket)));
-			} else assert.equal(draft, "已有任务");
+		};
+		const submit = (text, source = "interactive", images) => events.input({ text, source, images }, ctx);
+		await pick([" ", "\u001b[B", " ", "\r"]);
+		assert.equal(widget.length, 3);
+		await pick(["\u001b"], 2); // Cancel preserves the two pending targets.
+		assert.equal(widget.length, 3);
+		for (const text of ["!pwd", "!!pwd", "/reload", "/tmux-clear", "   "]) {
+			assert.equal(submit(text), undefined);
+			assert.equal(widget.length, 3);
 		}
+		assert.equal(submit("background", "extension"), undefined);
+		assert.equal(submit("RPC", "rpc"), undefined);
+		const images = [{ type: "image", data: "test", mimeType: "image/png" }];
+		const result = submit("终端 1 跑测试", "interactive", images);
+		assert.equal(result.action, "transform");
+		assert.ok(result.text.startsWith("终端 1 跑测试\n\nTmux targets selected locally"));
+		assert.ok(sockets.every((socket) => result.text.includes(socket)));
+		assert.equal(result.images, images);
+		assert.equal(widget, undefined);
+		assert.equal(submit("下一个问题"), undefined);
+		await pick([" ", "\r"]);
+		await pick([" ", "\u001b[B", " ", "\r"], 1); // Replace, not append.
+		assert.equal(widget.length, 2);
+		assert.ok(widget[1].includes(sockets[1]));
+		assert.equal(submit("/skill:tmux 查看错误").action, "transform");
+		await pick([" ", "\r"]);
+		await commands["tmux-clear"]("", ctx);
+		assert.equal(widget, undefined);
+		await pick([" ", "\r"]);
+		await pick([" ", "\r"], 1); // Empty confirmation clears.
+		assert.equal(widget, undefined);
+		await pick([" ", "\r"]);
+		events.session_start({}, ctx);
+		assert.equal(widget, undefined);
+		assert.equal(submit("新会话"), undefined);
 	} finally {
 		if (saved === undefined) delete process.env.PI_TMUX_SOCKETS;
 		else process.env.PI_TMUX_SOCKETS = saved;
 	}
-	console.log("PASS: discovery, aliases, cross-server pane IDs, diagnostics, multi-select, cancellation, draft preservation, narrow/CJK rendering; no model API used");
+	console.log("PASS: discovery, aliases, cross-server pane IDs, diagnostics, multi-select, widget attachments, reselection, cancellation, input injection, local-command exclusion, one-shot clearing, session reset, narrow/CJK rendering; no model API used");
 } finally {
 	for (const socket of sockets) {
 		try { tmux("-S", socket, "kill-server"); } catch { /* Server may not have started. */ }
