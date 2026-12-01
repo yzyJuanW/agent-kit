@@ -26,7 +26,7 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [tmux-pick.ts](pi/extensions/tmux-pick.ts): `/tmux-pick` selects multiple panes locally and attaches targets to the next message, without model calls during selection.
 - [skill-mentions.ts](pi/extensions/skill-mentions.ts): complete `$skill` mentions in the editor and load them through Pi's native skill expansion, supporting one skill per message.
-- [codex-usage.ts](pi/extensions/codex-usage.ts): show remaining 5-hour and weekly allowances and reset times in the status bar when using `openai-codex`.
+- [codex-usage.ts](pi/extensions/codex-usage.ts): show remaining 5-hour and weekly allowances and reset times in the status bar when using `openai-codex`. `/codex-usage-hide` temporarily hides it and pauses automatic queries; `/codex-usage-refresh` refreshes immediately and restores the display. Hidden state is not persisted; reloading or switching sessions restores the default display.
 
 ## Themes
 
@@ -39,5 +39,6 @@ Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base 
 
 - `bash tests/tmux-smoke.sh`: check tmux input, completion markers, and output capture.
 - `node tests/tmux-pick.mjs`: check the tmux picker; requires globally installed Pi.
+- `node tests/codex-usage.mjs`: check usage commands and concurrent requests without network access; requires Node.js with TypeScript stripping support.
 
 Tests use private tmux servers and leave existing user sessions untouched. See [verification details](docs/guide.md#verification) for coverage and interactive checks.

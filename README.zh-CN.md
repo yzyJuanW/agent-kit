@@ -26,7 +26,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [tmux-pick.ts](pi/extensions/tmux-pick.ts)：用 `/tmux-pick` 在本地多选 pane，将目标附加到下一条消息；选择过程不调用模型。
 - [skill-mentions.ts](pi/extensions/skill-mentions.ts)：在输入中补全 `$skill`，并通过 Pi 原生 Skill 展开加载，每条消息支持一个 Skill。
-- [codex-usage.ts](pi/extensions/codex-usage.ts)：使用 `openai-codex` 时，在状态栏显示 5 小时和每周剩余额度及重置时间。
+- [codex-usage.ts](pi/extensions/codex-usage.ts)：使用 `openai-codex` 时，在状态栏显示 5 小时和每周剩余额度及重置时间。`/codex-usage-hide` 暂时隐藏并暂停自动查询；`/codex-usage-refresh` 立即刷新并恢复显示。隐藏状态不持久化，重载或切换会话后恢复默认显示。
 
 ## 主题
 
@@ -39,5 +39,6 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - `bash tests/tmux-smoke.sh`：验证 tmux 输入、完成标记和输出捕获。
 - `node tests/tmux-pick.mjs`：验证 tmux 多选器，需要全局安装 Pi。
+- `node tests/codex-usage.mjs`：验证额度显示指令与并发请求，不访问网络；需要支持 TypeScript 类型擦除的 Node.js。
 
 测试使用私有 tmux server，不触碰用户现有会话。覆盖范围和交互验证要求见[验证说明](docs/guide.zh-CN.md#验证)。

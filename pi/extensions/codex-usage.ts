@@ -3,16 +3,18 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 export default function (pi: ExtensionAPI) {
   let timer: ReturnType<typeof setInterval> | undefined;
   let generation = 0;
-  let busy = false;
-  async function refresh(ctx: ExtensionContext) {
-    if (ctx.model?.provider !== "openai-codex") {
+  let busy: number | undefined;
+  // Temporary UI preference: reload/session replacement restores the default.
+  let hidden = false;
+  async function refresh(ctx: ExtensionContext, force = false) {
+    if (hidden || ctx.model?.provider !== "openai-codex") {
       generation++;
       ctx.ui.setStatus("codex-usage", undefined);
       return;
     }
-    if (busy) return;
-    busy = true;
+    if (busy !== undefined && !force) return;
     const current = ++generation;
+    busy = current;
     try {
       const token = await ctx.modelRegistry.getApiKeyForProvider("openai-codex");
       if (!token) throw new Error("Not logged in");
@@ -33,8 +35,33 @@ export default function (pi: ExtensionAPI) {
       if (current === generation) ctx.ui.setStatus("codex-usage", `${format(18000, "5h")} · ${format(604800, "weekly")}`);
     } catch {
       if (current === generation) ctx.ui.setStatus("codex-usage", "Codex usage unavailable");
-    } finally { busy = false; }
+    } finally {
+      // A superseded request must not release the newer request's busy guard.
+      if (busy === current) busy = undefined;
+    }
   }
+  pi.registerCommand("codex-usage-hide", {
+    description: "Temporarily hide Codex usage and pause automatic queries",
+    handler: async (_args, ctx) => {
+      hidden = true;
+      generation++; // Ignore results from requests started before hiding.
+      ctx.ui.setStatus("codex-usage", undefined);
+      ctx.ui.notify("Codex usage hidden. Use /codex-usage-refresh to show it again.", "info");
+    },
+  });
+  pi.registerCommand("codex-usage-refresh", {
+    description: "Refresh Codex usage now and restore its display",
+    handler: async (_args, ctx) => {
+      if (ctx.model?.provider !== "openai-codex") {
+        ctx.ui.notify("Select an openai-codex model to display Codex usage.", "warning");
+        return;
+      }
+      hidden = false;
+      ctx.ui.setStatus("codex-usage", "Refreshing Codex usage…");
+      // Manual refresh supersedes an in-flight automatic request.
+      await refresh(ctx, true);
+    },
+  });
   pi.on("session_start", async (_event, ctx) => {
     void refresh(ctx);
     if (timer) clearInterval(timer);
