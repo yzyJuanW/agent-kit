@@ -4,7 +4,7 @@ English | [中文](README.zh-CN.md)
 
 My personal agent kit: shared instructions, sanitized settings, skills, Pi extensions, and themes for use across projects with tools such as Pi and Codex. These are tuned to my workflow; adjust environment-specific settings before reusing them.
 
-See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs install` for the [interactive installer](docs/installer.md), with component selection, conflict checks, and backups (macOS/Linux, Node.js 20+). The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
+See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs` for the [interactive installer](docs/installer.md) main menu: install through a selection tree, check the environment, or browse backups and restore, with conflict checks and backups before installation (macOS/Linux, Node.js 20+). The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
 
 ## Configuration
 
@@ -42,6 +42,7 @@ Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base 
 - `node tests/desktop-notify.mjs`: simulate both platforms to check notification arguments, timing, cancellation, and errors; requires Node.js with TypeScript stripping support and sends no real notifications.
 
 - `node tests/install.mjs`: test installation, backup, and recovery in isolated HOME directories, without network access or real global configuration changes.
+- `python3 tests/install-ui-pty.py`: test menus, tree selection, back navigation, and installation/recovery through a pseudo-terminal; requires Python 3 and also uses an isolated HOME.
 
 - `bash tests/tmux-smoke.sh`: check tmux input, completion markers, and output capture.
 - `node tests/tmux-pick.mjs`: check the tmux picker; requires globally installed Pi.

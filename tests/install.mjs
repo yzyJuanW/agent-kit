@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { componentTree, leafIds, toggle, treeRows } from '../installer-ui.mjs';
 
 const cli = fileURLToPath(new URL('../install.mjs', import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-kit-test-'));
@@ -41,6 +42,29 @@ if (process.env.FAIL_PACKAGE === process.argv[3]) process.exit(7);
   return { home, put, run, backups, manifest };
 }
 try {
+  {
+    const catalog = [
+      { id: 'tmux', label: 'tmux' },
+      { id: 'desktop-notify', label: 'notify', links: [['pi/extensions/desktop-notify.ts', 'target']] },
+      ...['eva-themes', 'eva-light', 'pi-ui', 'pi-model', 'agents-pi', 'agents-codex', 'codex-snippet'].map(id => ({ id, label: id })),
+      { id: 'pi-memory', label: 'memory', source: 'npm:pi-memory' },
+    ];
+    const root = componentTree(catalog, (zh, en) => en), selected = new Set(), collapsed = new Set();
+    assert.deepEqual(leafIds(root).sort(), catalog.map(i => i.id).sort(), 'every component appears exactly once');
+    toggle(root.children[0], selected);
+    assert.deepEqual([...selected], ['tmux']);
+    assert.match(treeRows(root, collapsed, selected)[0].label, /\[-\]/);
+    collapsed.add(root.children[1]);
+    assert.equal(treeRows(root, collapsed, selected).some(r => r.node.id === 'pi-ui'), false);
+    toggle(root, selected);
+    assert.equal(selected.size, catalog.length, 'partial root selects even hidden descendants');
+    assert.match(treeRows(root, collapsed, selected)[0].label, /\[✓\]/);
+    toggle(root, selected);
+    assert.equal(selected.size, 0, 'fully selected root clears every descendant');
+    toggle(root.children[1], selected);
+    assert.equal(selected.has('agents-codex'), false, 'group selection stays inside its subtree');
+    assert.equal(selected.has('pi-memory'), true);
+  }
   {
     const f = fixture();
     f.run(['install', 'desktop-notify', '--dry-run']);

@@ -1,0 +1,125 @@
+"""Real terminal smoke tests (macOS/Linux, Python 3 + Node); isolated HOME, no network."""
+import errno
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import signal
+import shutil
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+CLI = str(Path(__file__).resolve().parents[1] / 'install.mjs')
+NODE = shutil.which('node')
+
+
+class Terminal:
+    def __init__(self, home, *args):
+        self.master, slave = pty.openpty()
+        self.original_flags = termios.tcgetattr(slave)[3]
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 45, 140, 0, 0))
+        env = {**os.environ, 'HOME': home, 'LC_ALL': 'C'}
+        env.pop('PI_CODING_AGENT_DIR', None)
+        self.process = subprocess.Popen([NODE, CLI, '--lang', 'en', *args], stdin=slave,
+                                        stdout=slave, stderr=slave, env=env)
+        os.close(slave)
+
+    def screen(self, expected):
+        output = b''
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if select.select([self.master], [], [], 0.1)[0]:
+                try:
+                    output += os.read(self.master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+            # Wait for the footer, not just the first title bytes of a redraw.
+            text = output.decode(errors='replace')
+            if expected in text and not select.select([self.master], [], [], 0.1)[0]:
+                return text
+        raise AssertionError((expected, output.decode(errors='replace')))
+
+    def send(self, keys, expected):
+        os.write(self.master, keys.encode())
+        return self.screen(expected)
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+        self.process.wait(timeout=5)
+        os.close(self.master)
+
+
+with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
+    terminal = Terminal(home)
+    try:
+        terminal.screen('Esc Back')
+        terminal.send('\r', 'Enter Preview')
+        terminal.send('\x1b[B\x1b[B ', '[✓] Shared tmux skill')
+        terminal.send('\x1b', 'Backups and restore')
+        terminal.send('\r', '[✓] Shared tmux skill')  # state survives returning home
+        terminal.send('\x1b[A\x1b[A\x1b[D', '▸ All components')
+        terminal.send(' ', '[✓] ▸ All components')  # includes hidden descendants
+        terminal.send(' ', '[ ] ▸ All components')
+        terminal.send('\x1b', 'Backups and restore')
+        terminal.send('\x1b[B\x1b[B\r', 'No backups yet')
+        terminal.send('\x1b', 'Backups and restore')
+        os.write(terminal.master, b'\x03')
+        assert terminal.process.wait(timeout=5) == 0
+        assert termios.tcgetattr(terminal.master)[3] == terminal.original_flags, 'raw mode must be restored'
+        assert not (Path(home) / '.local').exists(), 'navigation must never create backups'
+    finally:
+        terminal.close()
+
+    terminal = Terminal(home, 'install')
+    try:
+        screen = terminal.screen('Enter Preview')
+        # Locate the real catalog row, so adding new packages does not break navigation.
+        rows = screen.split('\x1b[H')[-1].splitlines()[2:-2]
+        index = next(i for i, row in enumerate(rows) if 'Codex snippet' in row)
+        terminal.send('\x1b[B' * index + ' ', '[✓] Codex snippet')
+        terminal.send('\r', 'Plan and checks')
+        terminal.send('\r', 'Type yes, then Enter.')
+        terminal.send('\x1b', 'Plan and checks')
+        assert not (Path(home) / '.codex').exists(), 'returning from confirmation is read-only'
+        terminal.send('\r', 'Type yes, then Enter.')
+        terminal.send('yes\r', 'Press Enter to return')
+        target = Path(home) / '.codex/agent-kit-preferences.toml'
+        assert target.is_file()
+        terminal.send('\r', 'Enter Preview')
+        terminal.send('\x1b', 'Backups and restore')
+        terminal.send('\x1b[B\x1b[B\r', 'install  done  1')
+        terminal.send('\r', 'Whole-file restore')
+        terminal.send('\r', 'Type yes, then Enter.')
+        terminal.send('yes\r', 'Press Enter to return')
+        assert not target.exists()
+        terminal.send('\r', 'restore  done  1')
+        terminal.send('\x1b', 'Backups and restore')
+        os.write(terminal.master, b'\x03')
+        assert terminal.process.wait(timeout=5) == 0
+    finally:
+        terminal.close()
+
+    terminal = Terminal(home, 'install')
+    try:
+        terminal.screen('Enter Preview')
+        fcntl.ioctl(terminal.master, termios.TIOCSWINSZ, struct.pack('HHHH', 12, 60, 0, 0))
+        os.kill(terminal.process.pid, signal.SIGWINCH)
+        terminal.screen('Esc Back')
+        screen = terminal.send('\x1b[B' * 100, 'Codex snippet')
+        last = screen.split('\x1b[H')[-1]
+        assert len(last.splitlines()) <= 12, 'scrolling must stay within terminal height'
+        assert 'Esc Back' in last, 'key hints remain visible in narrow terminals'
+        os.write(terminal.master, b'\x03')
+        assert terminal.process.wait(timeout=5) == 0
+        assert termios.tcgetattr(terminal.master)[3] == terminal.original_flags
+    finally:
+        terminal.close()
+
+print('Installer terminal checks passed (navigation, tree selection, confirmation, install, restore, resize, terminal cleanup).')

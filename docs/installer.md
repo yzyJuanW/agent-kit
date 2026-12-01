@@ -7,11 +7,20 @@ Supports macOS/Linux and Node.js 20+, with no npm dependencies. Only current-use
 Run from the repository root:
 
 ```bash
+node install.mjs             # Main menu
+node install.mjs install     # Open installation selection directly
 node install.mjs list
-node install.mjs install
 ```
 
-Interactive installation displays a numbered list. Enter numbers separated by spaces or commas to select multiple components; blank input cancels. Nothing is selected by default. Review the plan and enter `yes` to execute. There is no full-screen TUI. Prompts and diagnostics support Chinese and English.
+With no arguments, open the main menu: install components, check environment, backups and restore, or exit. Pages redraw the current screen. The installation tree groups shared skills, Pi (extensions, themes, preferences, third-party packages, AGENTS.md), and Codex; nothing is selected by default. Prompts and diagnostics support Chinese and English.
+
+- `↑/↓` moves or scrolls, `Enter` continues, `Esc` returns to the previous page, and `Ctrl+C` exits the menu.
+- In the tree, Space toggles selection and `←/→` collapses or expands. A partially selected or unchecked parent selects every descendant; a fully selected parent clears them, including hidden nodes. `[-]` means partially selected.
+- Returning preserves installation selections, collapsed groups, and cursor position. After reviewing the plan, enter the confirmation page and type `yes`, then Enter, to execute; `Esc` returns to the plan.
+- Menu navigation is inactive during execution. Logs remain visible afterward until Enter returns. Failures display errors and available recovery instructions without automatic rollback.
+- Backups and restore shows existing batches and recovery plans, not independent full backups; backups are still created automatically before mutations.
+
+Menus require both input and output to be terminals; no arguments outside a terminal displays help. Commands with explicit component IDs keep their existing behavior. Menus always require typed `yes`, even with `--yes`; specify component IDs for automation. Use `node install.mjs menu --replace` to permit replacements after inspecting conflicts, or `node install.mjs install --dry-run` to browse plans without execution.
 
 ## Language
 
@@ -97,7 +106,9 @@ An exclusive lock prevents simultaneous installers/restores, but cannot prevent 
 
 ```bash
 node --check install.mjs
+node --check installer-ui.mjs
 node tests/install.mjs
+python3 tests/install-ui-pty.py
 ```
 
-Tests use temporary HOME directories and stub Pi/tmux commands, without touching real global configuration or the network. Coverage includes read-only previews, idempotence, conflicts, merge preservation, permissions, link recovery, protection of subsequent edits, failed external commands, and interrupted journal entries. Language options, locale precedence, bilingual output, and cross-language recovery are also covered. Real third-party installation and terminal interaction require manual verification.
+Tests use temporary HOME directories and stub Pi/tmux commands, without touching real global configuration or the network. Coverage includes read-only previews, idempotence, conflicts, merge preservation, permissions, link recovery, protection of subsequent edits, failed external commands, and interrupted journal entries. Language options, locale precedence, bilingual output, and cross-language recovery are also covered. Pseudo-terminal tests require Python 3 and cover back navigation, retained selection, selecting collapsed descendants, confirmation cancellation, and actual installation/recovery in an isolated HOME without network access. Real third-party installation and visual behavior across terminal emulators still require manual verification.

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
+import { componentTree, page, selectComponents, confirm, clearScreen, wrapLines } from './installer-ui.mjs';
 
 // One installer and one execution path; only user-facing text changes language.
 // CLI language overrides POSIX locale precedence. Unknown/unset locales use English.
@@ -158,7 +159,7 @@ function plan(items) {
   actions.sort((a, b) => Number(!!a.command) - Number(!!b.command));
   return { actions, messages, errors };
 }
-function show(p) {
+function show(p, console = globalThis.console) {
   for (const m of p.messages) console.log(`${t('提示', 'Note')}: ${m}`);
   for (const a of p.actions) console.log(`${a.conflict ? t('冲突', 'Conflict') : t('计划', 'Plan')}: ${a.label}\n  ${a.command ? a.command.join(' ') : a.target}`);
   if (p.actions.some(a => a.command)) console.log(t('风险：第三方命令联网、版本未锁定，可能执行安装脚本；仅备份已知 settings 文件，不能完整撤销外部影响。', 'Risk: third-party commands use the network, have unpinned versions, and may run installation scripts. Only the known settings file is backed up; external effects cannot be fully undone.'));
@@ -256,30 +257,102 @@ function restorePlan(batch) {
   }
   return { actions, messages: [t('整文件恢复；后续修改冲突默认阻断。恢复前会创建新的备份批次。第三方包不自动卸载。', 'Whole-file restore; later edits block recovery by default. A new backup batch is created before restoring. Third-party packages are not automatically uninstalled.')], errors: [] };
 }
+// Menu pages share the exact planner/executor used by explicit CLI commands.
+// Navigation never mutates files; only the final typed confirmation executes.
+async function interactive(start = 'home', flags = new Set()) {
+  const root = componentTree(catalog, t);
+  const selection = { cursor: 0, selected: new Set(), collapsed: new Set() };
+  const homeState = { cursor: 0 }, backupState = { cursor: 0 };
+  const footer = t('↑↓ 移动/滚动 · Enter 继续 · Esc 返回', '↑↓ Move/scroll · Enter Continue · Esc Back');
+  const view = (title, lines, state = { cursor: 0 }, wrap = false) => page(title, () => (wrap ? wrapLines(lines) : lines).map(label => ({ label })), state, footer);
+  const preview = async (p, kind, details = []) => {
+    const lines = [...details];
+    show(p, { log: text => lines.push(...text.split('\n')), error: text => lines.push(...text.split('\n')) });
+    const conflict = p.actions.some(a => a.conflict) && !flags.has('--replace');
+    if (conflict) lines.push(t('冲突阻断：请先比较文件；确需替换时以 --replace 重新运行。', 'Blocked by conflicts: compare files first; rerun with --replace only if intended.'));
+    if (!p.actions.length) lines.push(t('无需变更', 'No changes needed'));
+    const state = { cursor: 0 };
+    while (true) {
+      const result = await view(t('计划与检查结果', 'Plan and checks'), lines, state, true);
+      if (result === 'quit') return 'quit';
+      if (result === 'back' || kind === 'doctor' || flags.has('--dry-run') || p.errors.length || conflict || !p.actions.length) return 'back';
+      const approval = await confirm(t);
+      if (approval === 'quit') return 'quit';
+      if (approval !== 'yes') continue;
+      clearScreen();
+      try {
+        execute(p.actions, kind);
+        console.log(t('请重启 Agent 或 /reload，并验证资源加载。Codex 片段需人工合并。', 'Restart the agent or /reload and verify resource loading. Merge the Codex snippet manually.'));
+      } catch (error) {
+        console.error(`${t('错误', 'Error')}: ${error.message}`);
+      }
+      // Do not redraw here: retain execution output and recovery commands until
+      // the user acknowledges them. Raw menu input is not active during execute.
+      await ask(t('按 Enter 返回（执行日志请先保存）：', 'Press Enter to return (save execution logs first): '));
+      return 'back';
+    }
+  };
+  let current = start;
+  while (true) {
+    try {
+      if (current === 'home') {
+        const result = await view('Agent Kit', [t('安装组件', 'Install components'), t('检查环境', 'Check environment'), t('备份与恢复', 'Backups and restore'), t('退出', 'Exit')], homeState);
+        if (result !== 'enter' || homeState.cursor === 3) return;
+        current = ['install', 'doctor', 'backups'][homeState.cursor];
+      } else if (current === 'install') {
+        const result = await selectComponents(root, selection, t);
+        if (result === 'quit') return;
+        if (result === 'back') { current = 'home'; continue; }
+        if (!selection.selected.size) continue;
+        if (await preview(plan(catalog.filter(i => selection.selected.has(i.id))), 'install') === 'quit') return;
+      } else if (current === 'doctor') {
+        if (await preview(plan(catalog), 'doctor') === 'quit') return;
+        current = 'home';
+      } else {
+        const batches = backupBatches();
+        const result = await view(t('备份与恢复', 'Backups and restore'), batches.length ? batches.map(b => `${b.id}  ${b.kind}  ${b.status}  ${b.entries.length}`) : [t('暂无备份', 'No backups yet')], backupState);
+        if (result === 'quit') return;
+        if (result === 'back' || !batches.length) { current = 'home'; continue; }
+        const batch = batches[backupState.cursor];
+        if (await preview(restorePlan(batch), 'restore', [`${batch.id}  ${batch.kind}  ${batch.status}`, ...batch.entries.map(entry => `${entry.status}  ${entry.target}`)]) === 'quit') return;
+      }
+    } catch (error) {
+      if (await view(t('错误', 'Error'), [error.message], { cursor: 0 }, true) === 'quit') return;
+      current = 'home';
+    }
+  }
+}
+function backupBatches() {
+  if (!stat(backupRoot)) return [];
+  checkParents(path.join(backupRoot, 'placeholder'));
+  return fs.readdirSync(backupRoot).filter(n => !n.startsWith('.')).sort().map(loadBatch);
+}
 async function ask(prompt) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try { return await rl.question(prompt); } finally { rl.close(); }
 }
 function usage() {
   console.log(t('Node.js >=20，macOS/Linux，用户级安装', 'Node.js >=20, macOS/Linux, user-level installation'));
-  console.log(`node install.mjs list\nnode install.mjs install [IDs...] [--dry-run] [--yes] [--replace]\nnode install.mjs doctor [IDs...]\nnode install.mjs backups\nnode install.mjs restore <batch-id> [--dry-run] [--yes] [--replace]`);
-  console.log(t('--lang zh|en 可放在任意命令前后；默认跟随 LC_ALL、LC_MESSAGES、LANG，非中文环境使用英文。\n--replace 明确允许冲突替换，仍先备份；--yes 仅跳过最终确认。\n无组件参数的 install 使用编号多选，默认不选择任何项。', '--lang zh|en may appear before or after any command; defaults to LC_ALL, LC_MESSAGES, then LANG, using English for non-Chinese locales.\n--replace explicitly allows conflicting replacements, still with backups; --yes only skips final confirmation.\nWithout component IDs, install uses numbered multi-selection, with nothing selected by default.'));
+  console.log(`node install.mjs\nnode install.mjs menu [--dry-run] [--replace]\nnode install.mjs list\nnode install.mjs install [IDs...] [--dry-run] [--yes] [--replace]\nnode install.mjs doctor [IDs...]\nnode install.mjs backups\nnode install.mjs restore <batch-id> [--dry-run] [--yes] [--replace]`);
+  console.log(t('--lang zh|en 可放在任意命令前后；默认跟随 LC_ALL、LC_MESSAGES、LANG，非中文环境使用英文。\n--replace 明确允许冲突替换，仍先备份；--yes 仅在显式指定组件或恢复批次时跳过最终确认，菜单始终要求确认。\n无参数进入主菜单；无组件参数的 install 使用树状多选，默认不选择任何项。', '--lang zh|en may appear before or after any command; defaults to LC_ALL, LC_MESSAGES, then LANG, using English for non-Chinese locales.\n--replace explicitly allows conflicting replacements, still with backups; --yes skips final confirmation only with explicit components or a restore batch; menus always require confirmation.\nNo arguments opens the main menu; install without component IDs uses tree multi-selection, with nothing selected by default.'));
 }
 async function main() {
   if (options.error) throw new Error(t('--lang 需要 zh 或 en', '--lang requires zh or en'));
   if (!['darwin', 'linux'].includes(process.platform)) throw new Error(t('仅支持 macOS/Linux', 'Only macOS/Linux are supported'));
-  const [command = 'help', ...args] = options.args;
+  const [command = process.stdin.isTTY && process.stdout.isTTY ? 'menu' : 'help', ...args] = options.args;
   const flags = new Set(args.filter(a => a.startsWith('--')));
   for (const f of flags) if (!['--dry-run', '--yes', '--replace'].includes(f)) throw new Error(t(`未知参数 ${f}`, `Unknown option: ${f}`));
   const ids = args.filter(a => !a.startsWith('--'));
+  if (command === 'menu') {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t('交互菜单需要终端', 'Interactive menus require a TTY'));
+    return interactive('home', flags);
+  }
   if (command === 'help') { usage(); return; }
   if (command === 'list') { for (const i of catalog) console.log(`${i.id}\t${i.label}`); return; }
   if (command === 'backups') {
-    if (!stat(backupRoot)) { console.log(t('暂无备份', 'No backups yet')); return; }
-    checkParents(path.join(backupRoot, 'placeholder'));
-    for (const id of fs.readdirSync(backupRoot).filter(n => !n.startsWith('.')).sort()) {
-      const b = loadBatch(id); console.log(`${id}\t${b.kind}\t${b.status}\t${b.entries.length} ${t('项', 'entries')}`);
-    }
+    const batches = backupBatches();
+    if (!batches.length) console.log(t('暂无备份', 'No backups yet'));
+    for (const b of batches) console.log(`${b.id}\t${b.kind}\t${b.status}\t${b.entries.length} ${t('项', 'entries')}`);
     return;
   }
   let p;
@@ -288,14 +361,8 @@ async function main() {
     p = restorePlan(loadBatch(ids[0]));
   } else if (command === 'install' || command === 'doctor') {
     if (!ids.length && command === 'install') {
-      if (!process.stdin.isTTY) throw new Error(t('非交互安装必须指定组件 ID', 'Non-interactive installation requires component IDs'));
-      catalog.forEach((i, n) => console.log(`${n + 1}. ${i.label} [${i.id}]`));
-      const answer = (await ask(t('选择编号（空格或逗号分隔，留空取消）：', 'Select numbers (spaces or commas; blank to cancel): '))).trim();
-      if (!answer) return;
-      for (const n of answer.split(/[\s,]+/)) {
-        if (!/^\d+$/.test(n) || !catalog[Number(n) - 1]) throw new Error(t(`无效编号 ${n}`, `Invalid selection number: ${n}`));
-        ids.push(catalog[Number(n) - 1].id);
-      }
+      if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t('非交互安装必须指定组件 ID', 'Non-interactive installation requires component IDs'));
+      return interactive('install', flags);
     }
     const items = ids.length ? [...new Set(ids)].map(id => {
       const item = catalog.find(i => i.id === id);
