@@ -12,7 +12,9 @@
 
 ## 安装与同步
 
-以下操作由用户按需执行；仓库本身不会更改全局配置。先进入本仓库根目录：
+推荐使用[交互式安装器](installer.zh-CN.md)：在仓库根目录运行 `node install.mjs install`，选择组件、预览风险并备份后执行。支持 macOS/Linux、Node.js 20+；`node install.mjs doctor` 只读检查，`node install.mjs backups` 查看恢复批次。
+
+以下保留手动安装步骤，由用户按需执行。先进入本仓库根目录：
 
 ```bash
 REPO=$(pwd -P)
@@ -26,7 +28,7 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 要让 Pi 和 Codex 共享根目录 `AGENTS.md`，先比较并备份现有的 `~/.pi/agent/AGENTS.md` 和 `~/.codex/AGENTS.md`，合并仍需要的差异。然后可将这两个文件分别换成指向本仓库 `AGENTS.md` 的软链接。
 
-这会影响所有项目，且以后修改仓库文件会立即影响全局规范；不希望这样时，选择人工同步。第一版没有自动替换任何全局文件。
+这会影响所有项目，且以后修改仓库文件会立即影响全局规范；不希望这样时，选择人工同步。安装器中的 `agents-pi` 和 `agents-codex` 均默认不选；已有文件冲突需显式允许替换，并先备份。
 
 ### Pi
 

@@ -1,0 +1,103 @@
+# 交互式安装器
+
+[English](installer.md) | 中文 · [返回指南](guide.zh-CN.md)
+
+支持 macOS/Linux、Node.js 20+，无 npm 依赖，只修改当前用户的全局资源。不会安装 Pi、Codex、tmux 或 Node.js 本身。请保持仓库位置稳定：Skills、扩展和 AGENTS.md 使用绝对软链接。
+
+从仓库根目录运行：
+
+```bash
+node install.mjs list
+node install.mjs install
+```
+
+交互安装列出编号，输入空格或逗号分隔的编号进行多选，留空取消；所有组件默认不选。查看计划后输入 `yes` 才执行。没有全屏 TUI。
+
+## 语言
+
+同一个 `install.mjs` 支持中文和英文菜单、提示、帮助与安装器错误，无需额外入口或依赖：
+
+```bash
+node install.mjs install --lang zh
+node install.mjs install --lang en
+node install.mjs --lang=en doctor
+```
+
+`--lang zh|en` 或 `--lang=zh|en` 可放在命令前后。未指定时，按 `LC_ALL` → `LC_MESSAGES` → `LANG` 的顺序使用第一个非空值：中文 locale 使用中文，其他语言或未设置时使用英文。语言选择不修改系统 locale、不写入配置；第三方命令输出和系统原始错误保持原样。命令、组件 ID 和确认词 `yes` 不翻译，同一备份可在任意界面语言下恢复。
+
+## 命令
+
+```bash
+# 只读检测；不联网、不执行第三方命令、不创建备份
+node install.mjs doctor
+node install.mjs doctor tmux pi-ui
+node install.mjs install tmux tmux-pick eva-themes --dry-run
+
+# 指定组件安装，仍需交互确认
+node install.mjs install tmux tmux-pick eva-themes
+
+# 自动化：明确列出组件并跳过最终确认
+node install.mjs install pi-ui pi-memory --yes
+
+# 检查并决定替换冲突后，显式允许替换；仍然先备份
+node install.mjs install agents-pi --replace
+
+node install.mjs backups
+node install.mjs restore <批次ID> --dry-run
+node install.mjs restore <批次ID>
+```
+
+`--yes` 不允许覆盖冲突，`--replace` 才允许。任何阻断项都会阻止整次安装。`doctor` 未指定组件时检查全部；缺少任一组件的依赖会返回非零退出码，不表示已安装的其他组件损坏。`--dry-run` 展示冲突但不执行；阻断错误仍返回非零。无变更时不创建备份。
+
+## 组件与修改范围
+
+| ID | 行为 |
+|---|---|
+| `tmux` | 链接到 `~/.agents/skills/tmux`，检查常见 Pi/Codex 专属目录的同名 Skill |
+| `tmux-pick`、`skill-mentions`、`codex-usage` | 链接到 `~/.pi/agent/extensions/` |
+| `eva-themes` | 复制两个主题到 `~/.pi/agent/themes/`，不启用 |
+| `eva-light` | 合并 `theme` 设置，要求主题已存在或同时选择 `eva-themes` |
+| `pi-ui` | 合并 `hideThinkingBlock`、`showHardwareCursor` |
+| `pi-model` | 合并 `defaultProvider`、`defaultModel`，不会验证账号/模型可用性 |
+| `agents-pi`、`agents-codex` | 将对应用户级 AGENTS.md 链接到仓库，影响所有项目；不做语义合并 |
+| `codex-snippet` | 复制到 `~/.codex/agent-kit-preferences.toml`，需人工合并，不修改 `config.toml` |
+| 第三方包名称，例如 `pi-memory`、`@ff-labs/pi-fff` | 执行 `pi install npm:<包名称>` |
+
+Pi 偏好和第三方包清单唯一来源是 `pi/settings.json`。使用 `list` 查看实际组件；添加本地资源需修改 `install.mjs` 的小型组件清单。当前外部安装项只支持这里声明的 npm Pi 包，不支持任意远程安装脚本或通用插件市场。
+
+第三方命令直接调用、不经过 shell，在 HOME 下运行，输出和输入直接连接终端。不会自动提权、重试、安装缺失依赖或更新其他包。现有同名 npm 包声明（包括固定版本、资源过滤）会保留并跳过；这表示“已声明”，不是安装缓存或运行时加载验证。新安装检查退出码和包声明，加载效果仍需重启 Pi 验证。现有声明缺少缓存时，应由用户使用 Pi 自己的包管理命令处理。
+
+配置键按所选项合并，其他键和包声明保留；JSON 会重新格式化。不输出旧配置值，以免暴露秘密。非法 JSON、settings 软链接、目标目录冲突或 HOME 下的软链接父目录均阻断，不会穿透链接改写其他路径。设置了 `PI_CODING_AGENT_DIR` 时拒绝 Pi 组件安装；第一版只支持默认用户目录。检测不是第三方代码的安全审计，也不扫描所有自定义资源路径。
+
+## 备份与恢复
+
+每次实际修改前自动创建：
+
+```text
+~/.local/state/agent-kit/backups/<批次ID>/manifest.json
+```
+
+清单同时保存操作记录和恢复数据：普通文件的原始字节（base64）与 POSIX 权限、软链接指向、原先不存在的状态。只读取本次管理的文件，不复制整个用户目录。目录权限为 `0700`，清单为 `0600`；**base64 不是加密**，配置可能含密钥，不要提交或分享备份。
+
+每一步先保存原始状态，再修改，最后记录结果；备份失败不执行该步。安装失败停止后续步骤并显示恢复命令，不自动回滚。空目录不会清理；不保留 ACL、扩展属性、时间戳或硬链接关系，不提供断电级事务保证。
+
+恢复采用整文件恢复，不做反向合并：
+
+- 文件仍与安装后的记录一致：正常恢复。
+- 原本不存在：删除此次创建的文件或链接。
+- 已经恢复：跳过。
+- 安装后被修改，或进程中断导致缺少完成记录：默认阻断。人工检查后可用 `restore <批次ID> --replace`。
+- 恢复本身也会先创建新备份，因此强制恢复前的当前内容仍可找回。
+
+第三方命令仅备份已知的 Pi settings 文件。包缓存、依赖、安装脚本产生的文件等不会自动卸载或撤销；恢复配置不等于撤销整个第三方安装。第三方代码可拥有当前用户权限，也可能破坏备份本身，备份不是安全沙箱。没有自动删除旧备份的策略；确认不再需要后可人工删除相应批次目录。
+
+安装和恢复使用独占锁避免多个安装器同时运行，但无法阻止 Pi 或编辑器修改配置。执行期间请关闭会写配置的程序。异常终止可能留下 `backups/.lock`；仅在确认没有安装器运行后手动删除它，再检查备份并恢复。
+
+## 验证
+
+```bash
+node --check install.mjs
+node tests/install.mjs
+```
+
+测试使用临时 HOME 和假的 Pi/tmux 命令，不触碰真实全局配置、不访问网络。覆盖只读预览、幂等、冲突、合并保留、权限、链接恢复、恢复后续修改保护、外部命令失败和中断记录。另覆盖语言参数、locale 优先级、中英文输出及跨语言恢复。真实第三方安装与真实终端交互需要人工验证。

@@ -1,0 +1,186 @@
+// End-to-end tests use private HOME directories and stub tools, never real Pi/network.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../install.mjs', import.meta.url));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-kit-test-'));
+let checks = 0;
+function fixture() {
+  const home = fs.mkdtempSync(path.join(root, 'home-'));
+  const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
+  const put = (relative, text, mode = 0o600) => {
+    const file = path.join(home, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); return file;
+  };
+  put('bin/tmux', '#!/bin/sh\nexit 0\n', 0o700);
+  put('bin/pi', `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+fs.appendFileSync(path.join(process.env.HOME, 'calls'), JSON.stringify(process.argv.slice(2)) + '\\n');
+const file = path.join(process.env.HOME, '.pi/agent/settings.json');
+fs.mkdirSync(path.dirname(file), {recursive:true});
+const value = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
+value.packages = [...(value.packages || []), process.argv[3]];
+fs.writeFileSync(file, JSON.stringify(value));
+if (process.env.FAIL_PACKAGE === process.argv[3]) process.exit(7);
+`, 0o700);
+  const run = (args, status = 0, extra = {}) => {
+    const env = { ...process.env, HOME: home, PATH: bin, ...extra };
+    delete env.PI_CODING_AGENT_DIR;
+    const r = spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.status, status, `${args.join(' ')}\n${r.stdout}\n${r.stderr}`); checks++;
+    return r.stdout + r.stderr;
+  };
+  const backups = () => {
+    const dir = path.join(home, '.local/state/agent-kit/backups');
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => !n.startsWith('.')).sort() : [];
+  };
+  const manifest = id => JSON.parse(fs.readFileSync(path.join(home, '.local/state/agent-kit/backups', id, 'manifest.json')));
+  return { home, put, run, backups, manifest };
+}
+try {
+  {
+    const f = fixture();
+    f.run(['install', 'tmux', 'eva-themes', '--dry-run']);
+    assert.deepEqual(f.backups(), []);
+    assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
+    f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);
+    const id = f.backups()[0];
+    assert.equal(fs.lstatSync(path.join(f.home, '.agents/skills/tmux')).isSymbolicLink(), true);
+    assert.equal(fs.existsSync(path.join(f.home, '.codex/config.toml')), false);
+    f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);
+    assert.equal(f.backups().length, 1, 'idempotence creates no backup');
+    f.run(['restore', id, '--dry-run']);
+    assert.equal(f.backups().length, 1);
+    f.run(['restore', id, '--yes']);
+    assert.equal(fs.existsSync(path.join(f.home, '.agents/skills/tmux')), false);
+    assert.equal(fs.existsSync(path.join(f.home, '.pi/agent/settings.json')), false);
+    f.run(['backups']);
+    const dir = path.join(f.home, '.local/state/agent-kit/backups', id);
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(path.join(dir, 'manifest.json')).mode & 0o777, 0o600);
+  }
+  {
+    const f = fixture();
+    const original = '{\n  "secret": "keep", "packages": [{"source":"npm:pi-memory@1.2.3","extensions":[]}], "hideThinkingBlock": false\n}\n';
+    const file = f.put('.pi/agent/settings.json', original, 0o640);
+    f.run(['install', 'pi-ui', 'pi-memory', 'pi-web-access', '--yes']);
+    const id = f.backups()[0], installed = JSON.parse(fs.readFileSync(file));
+    assert.equal(installed.secret, 'keep');
+    assert.deepEqual(installed.packages[0], { source: 'npm:pi-memory@1.2.3', extensions: [] });
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.home, 'calls'), 'utf8').trim()), ['install', 'npm:pi-web-access']);
+    fs.writeFileSync(file, JSON.stringify({ ...installed, custom: true }));
+    f.run(['restore', id, '--yes'], 1);
+    assert.equal(JSON.parse(fs.readFileSync(file)).custom, true);
+    f.run(['restore', id, '--yes', '--replace']);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o640);
+    const recovery = f.backups().find(n => n !== id);
+    f.run(['restore', recovery, '--yes']);
+    assert.equal(JSON.parse(fs.readFileSync(file)).custom, true, 'restore itself is reversible');
+  }
+  {
+    const f = fixture();
+    const original = f.put('original', 'leave link target untouched');
+    f.put('.codex/placeholder', '');
+    const link = path.join(f.home, '.codex/AGENTS.md'); fs.symlinkSync(original, link);
+    f.run(['install', 'agents-codex', '--yes'], 1);
+    assert.deepEqual(f.backups(), []);
+    f.run(['install', 'agents-codex', '--yes', '--replace']);
+    assert.equal(fs.readFileSync(original, 'utf8'), 'leave link target untouched');
+    f.run(['restore', f.backups()[0], '--yes']);
+    assert.equal(fs.readlinkSync(link), original);
+  }
+  {
+    const f = fixture();
+    f.put('.pi/agent/settings.json', '{ invalid');
+    f.run(['install', 'tmux', 'pi-ui', '--yes'], 1);
+    assert.equal(fs.existsSync(path.join(f.home, '.agents')), false, 'preflight blocks all writes');
+    assert.deepEqual(f.backups(), []);
+  }
+  {
+    const f = fixture();
+    f.run(['install', 'pi-ui', 'pi-memory', 'pi-web-access', '--yes'], 1, { FAIL_PACKAGE: 'npm:pi-memory' });
+    const id = f.backups()[0], batch = f.manifest(id);
+    assert.equal(batch.status, 'failed');
+    assert.equal(batch.entries.at(-1).status, 'failed');
+    assert.equal(fs.readFileSync(path.join(f.home, 'calls'), 'utf8').trim().split('\n').length, 1, 'stop after failure');
+    f.run(['restore', id, '--yes']);
+    assert.equal(fs.existsSync(path.join(f.home, '.pi/agent/settings.json')), false);
+  }
+  {
+    const f = fixture();
+    const target = f.put('settings.json', '{}');
+    f.put('.pi/agent/placeholder', '');
+    fs.symlinkSync(target, path.join(f.home, '.pi/agent/settings.json'));
+    f.run(['install', 'pi-ui', '--yes', '--replace'], 1);
+    assert.equal(fs.readFileSync(target, 'utf8'), '{}');
+    const g = fixture();
+    fs.mkdirSync(path.join(g.home, 'elsewhere'));
+    fs.symlinkSync(path.join(g.home, 'elsewhere'), path.join(g.home, '.codex'));
+    g.run(['install', 'codex-snippet', '--yes'], 1);
+    assert.deepEqual(fs.readdirSync(path.join(g.home, 'elsewhere')), []);
+  }
+  {
+    const f = fixture();
+    f.put('.codex/skills/tmux/SKILL.md', 'existing');
+    f.run(['install', 'tmux', '--yes'], 1);
+    f.run(['install', 'unknown', '--yes'], 1);
+    f.run(['install', 'eva-light', '--yes'], 1);
+    f.run(['install', 'pi-ui', '--yes'], 1, { PATH: '' });
+    f.run(['install', 'codex-snippet'], 1);
+    assert.deepEqual(f.backups(), []);
+  }
+  {
+    const f = fixture();
+    f.run(['install', 'codex-snippet', '--yes']);
+    const id = f.backups()[0], batch = f.manifest(id);
+    delete batch.entries[0].after; batch.entries[0].status = 'pending';
+    f.put(`.local/state/agent-kit/backups/${id}/manifest.json`, JSON.stringify(batch));
+    f.run(['restore', id, '--yes'], 1);
+    f.run(['restore', id, '--yes', '--replace']);
+  }
+  {
+    const f = fixture();
+    f.put('.local/state/agent-kit/backups/.lock', 'another process');
+    f.run(['install', 'codex-snippet', '--yes'], 1);
+    assert.equal(fs.existsSync(path.join(f.home, '.codex')), false, 'lock prevents mutation');
+    const g = fixture();
+    g.put('.local/state/agent-kit/backups', 'not a directory');
+    g.run(['install', 'codex-snippet', '--yes'], 1);
+    assert.equal(fs.existsSync(path.join(g.home, '.codex')), false, 'backup failure prevents mutation');
+    const h = fixture();
+    fs.mkdirSync(path.join(h.home, '.codex/AGENTS.md'), { recursive: true });
+    h.run(['install', 'agents-codex', '--yes', '--replace'], 1);
+    assert.equal(fs.statSync(path.join(h.home, '.codex/AGENTS.md')).isDirectory(), true);
+  }
+  {
+    const f = fixture();
+    const locale = { LC_ALL: '', LC_MESSAGES: '', LANG: '' };
+    assert.match(f.run(['list'], 0, { ...locale, LANG: 'zh_CN.UTF-8' }), /共享 tmux Skill/);
+    assert.match(f.run(['list'], 0, { ...locale, LANG: 'en_US.UTF-8', LC_MESSAGES: 'zh_TW.UTF-8' }), /共享 tmux Skill/);
+    assert.match(f.run(['list'], 0, { ...locale, LANG: 'zh_CN.UTF-8', LC_MESSAGES: 'zh_TW.UTF-8', LC_ALL: 'C' }), /Shared tmux skill/);
+    assert.match(f.run(['list'], 0, locale), /Shared tmux skill/);
+    assert.match(f.run(['list'], 0, { ...locale, LANG: 'fr_FR.UTF-8' }), /Shared tmux skill/);
+    assert.match(f.run(['--lang', 'en', 'list'], 0, { ...locale, LC_ALL: 'zh_CN.UTF-8' }), /Shared tmux skill/);
+    assert.match(f.run(['list', '--lang=zh'], 0, { ...locale, LC_ALL: 'en_US.UTF-8' }), /共享 tmux Skill/);
+    for (const language of ['en', 'zh']) {
+      const flag = `--lang=${language}`;
+      assert.match(f.run(['help', flag]), /--lang zh\|en/);
+      const preview = f.run(['doctor', flag]);
+      assert.match(preview, language === 'en' ? /Risk: third-party commands/ : /风险：第三方命令/);
+      if (language === 'en') assert.doesNotMatch(preview, /\p{Script=Han}/u);
+      assert.match(f.run(['install', 'unknown', flag], 1), language === 'en' ? /Error: Unknown component/ : /错误: 未知组件/);
+    }
+    assert.match(f.run(['install', 'codex-snippet', '--lang'], 1, locale), /--lang requires zh or en/);
+    assert.match(f.run(['install', 'codex-snippet', '--lang=fr'], 1, locale), /--lang requires zh or en/);
+    assert.deepEqual(f.backups(), [], 'locale selection and invalid options never write');
+    assert.match(f.run(['install', 'codex-snippet', '--yes', '--lang', 'zh']), /完成：/);
+    const id = f.backups()[0];
+    assert.match(f.run(['restore', id, '--yes', '--lang', 'en']), /Completed: Restore/);
+    assert.equal(fs.existsSync(path.join(f.home, '.codex/agent-kit-preferences.toml')), false, 'language does not affect backup compatibility');
+  }
+  console.log(`Installer checks passed (${checks} CLI invocations).`);
+} finally { fs.rmSync(root, { recursive: true, force: true }); }

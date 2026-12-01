@@ -1,0 +1,103 @@
+# Interactive Installer
+
+English | [中文](installer.zh-CN.md) · [Back to guide](guide.md)
+
+Supports macOS/Linux and Node.js 20+, with no npm dependencies. Only current-user global resources are managed. Pi, Codex, tmux, and Node.js themselves are not installed. Keep this repository in a stable location: skills, extensions, and AGENTS.md use absolute symlinks.
+
+Run from the repository root:
+
+```bash
+node install.mjs list
+node install.mjs install
+```
+
+Interactive installation displays a numbered list. Enter numbers separated by spaces or commas to select multiple components; blank input cancels. Nothing is selected by default. Review the plan and enter `yes` to execute. There is no full-screen TUI. Prompts and diagnostics support Chinese and English.
+
+## Language
+
+The same `install.mjs` supports Chinese and English menus, prompts, help, and installer errors, without another entry point or dependency:
+
+```bash
+node install.mjs install --lang zh
+node install.mjs install --lang en
+node install.mjs --lang=en doctor
+```
+
+Place `--lang zh|en` or `--lang=zh|en` before or after the command. Without an explicit choice, the first nonempty value of `LC_ALL`, `LC_MESSAGES`, then `LANG` determines the language: Chinese locales use Chinese; all others, including unset locales, use English. Language selection does not modify system locales or write configuration. Third-party output and raw system errors are unchanged. Commands, component IDs, and the confirmation word `yes` are not translated. Backups can be restored in either interface language.
+
+## Commands
+
+```bash
+# Read-only checks: no network, third-party commands, or backups
+node install.mjs doctor
+node install.mjs doctor tmux pi-ui
+node install.mjs install tmux tmux-pick eva-themes --dry-run
+
+# Named components, with interactive confirmation
+node install.mjs install tmux tmux-pick eva-themes
+
+# Automation: explicit components, no final prompt
+node install.mjs install pi-ui pi-memory --yes
+
+# Explicitly allow replacement after inspecting conflicts; backups still apply
+node install.mjs install agents-pi --replace
+
+node install.mjs backups
+node install.mjs restore <batch-id> --dry-run
+node install.mjs restore <batch-id>
+```
+
+`--yes` does not permit conflicting replacements; `--replace` does. Any blocking error prevents the entire installation. With no component IDs, `doctor` checks everything; missing dependencies for any component produce a nonzero exit code, not a claim that other installed components are broken. `--dry-run` displays conflicts without executing; blocking errors still return nonzero. No changes means no backup batch.
+
+## Components and scope
+
+| ID | Action |
+|---|---|
+| `tmux` | Link to `~/.agents/skills/tmux`; check common Pi/Codex-specific directories for duplicate skills |
+| `tmux-pick`, `skill-mentions`, `codex-usage` | Link into `~/.pi/agent/extensions/` |
+| `eva-themes` | Copy both themes into `~/.pi/agent/themes/`, without activation |
+| `eva-light` | Merge the `theme` setting; requires an existing theme or selecting `eva-themes` too |
+| `pi-ui` | Merge `hideThinkingBlock` and `showHardwareCursor` |
+| `pi-model` | Merge `defaultProvider` and `defaultModel`; account/model availability is not verified |
+| `agents-pi`, `agents-codex` | Link the respective user AGENTS.md to this repository, affecting all projects; no semantic merge |
+| `codex-snippet` | Copy to `~/.codex/agent-kit-preferences.toml` for manual merging; leave `config.toml` untouched |
+| Third-party package names, e.g. `pi-memory`, `@ff-labs/pi-fff` | Run `pi install npm:<package-name>` |
+
+`pi/settings.json` is the single source for Pi preferences and third-party package declarations. Use `list` for actual components; add local resources through the small catalog in `install.mjs`. External installation currently supports only the npm Pi packages declared here, not arbitrary remote scripts or a general plugin marketplace.
+
+Third-party commands run directly without a shell, from HOME, with terminal input/output inherited. There is no automatic privilege escalation, retry, missing-dependency installation, or unrelated package update. Existing npm declarations with the same package name, including pinned versions and resource filters, are preserved and skipped. This means “configured,” not verified cache contents or runtime loading. New installs check exit status and the package declaration; restart Pi to verify loading. Use Pi's own package management if an existing declaration has a missing cache.
+
+Only selected configuration keys are merged; unrelated keys and packages remain. JSON is reformatted. Old values are not printed to avoid exposing secrets. Invalid JSON, symlinked settings, directory conflicts, or symlinked parent directories below HOME block installation instead of writing through links. Pi components are rejected when `PI_CODING_AGENT_DIR` is set; only the default user directory is supported initially. Detection is not a third-party code security audit and does not scan all custom resource paths.
+
+## Backup and recovery
+
+Before actual changes, the installer creates:
+
+```text
+~/.local/state/agent-kit/backups/<batch-id>/manifest.json
+```
+
+The manifest contains both the operation journal and recovery data: original file bytes in base64 with POSIX permissions, symlink targets, or original absence. Only managed targets are read, not entire user directories. Directories use `0700`, manifests `0600`. **Base64 is not encryption**; backups can contain credentials and must not be committed or shared.
+
+Each step records its original state before mutation and its result afterward. Backup failure prevents that step. Installation failure stops subsequent steps and prints a recovery command; there is no automatic rollback. Empty directories are retained. ACLs, extended attributes, timestamps, and hard-link relationships are not preserved; this is not a power-loss-safe transaction system.
+
+Recovery restores whole files, without reverse merging:
+
+- Current content matches the recorded installation result: restore normally.
+- Originally absent: remove the file or symlink created by installation.
+- Already restored: skip.
+- Modified afterward, or interrupted before completion was recorded: block by default. Inspect manually before using `restore <batch-id> --replace`.
+- Recovery creates another backup first, so even the state before a forced restore can be recovered.
+
+Third-party commands only receive coverage for the known Pi settings file. Package caches, dependencies, and arbitrary installation-script changes are not uninstalled or undone. Restoring configuration is not a complete third-party rollback. Third-party code runs with user privileges and can even damage backups; backups are not a sandbox. Old backups are not deleted automatically; remove batch directories manually once no longer needed.
+
+An exclusive lock prevents simultaneous installers/restores, but cannot prevent Pi or an editor from changing configuration. Close programs that write configuration during execution. Abnormal termination can leave `backups/.lock`; remove it only after confirming no installer is running, then inspect the backup and recover.
+
+## Verification
+
+```bash
+node --check install.mjs
+node tests/install.mjs
+```
+
+Tests use temporary HOME directories and stub Pi/tmux commands, without touching real global configuration or the network. Coverage includes read-only previews, idempotence, conflicts, merge preservation, permissions, link recovery, protection of subsequent edits, failed external commands, and interrupted journal entries. Language options, locale precedence, bilingual output, and cross-language recovery are also covered. Real third-party installation and terminal interaction require manual verification.

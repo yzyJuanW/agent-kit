@@ -12,7 +12,9 @@ Installation, synchronization, usage details, and verification. Run all shell co
 
 ## Installation and synchronization
 
-Run the following steps manually as needed. This repository does not modify global configuration automatically. Start in the repository root:
+For the [interactive installer](installer.md), run `node install.mjs install` from the repository root to select components, preview risks, and back up before applying changes. Supports macOS/Linux and Node.js 20+. `node install.mjs doctor` performs read-only checks; `node install.mjs backups` lists recovery batches.
+
+The manual installation steps remain available below. Start in the repository root:
 
 ```bash
 REPO=$(pwd -P)
@@ -26,7 +28,7 @@ If the destination already exists, inspect it and resolve the conflict first; do
 
 To share the root `AGENTS.md` between Pi and Codex, first compare and back up the existing `~/.pi/agent/AGENTS.md` and `~/.codex/AGENTS.md`, merging any differences you want to keep. You can then replace each file with a symlink to this repository's `AGENTS.md`.
 
-This affects all projects, and subsequent edits to the repository file immediately change the global instructions. Use manual synchronization if you do not want that behavior. This first version has not automatically replaced any global files.
+This affects all projects, and subsequent edits to the repository file immediately change the global instructions. Use manual synchronization if you do not want that behavior. The installer's `agents-pi` and `agents-codex` components are unselected by default; replacing conflicting files requires explicit permission and a backup.
 
 ### Pi
 

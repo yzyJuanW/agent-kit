@@ -4,7 +4,7 @@ English | [中文](README.zh-CN.md)
 
 My personal agent kit: shared instructions, sanitized settings, skills, Pi extensions, and themes for use across projects with tools such as Pi and Codex. These are tuned to my workflow; adjust environment-specific settings before reusing them.
 
-See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. This repository does not modify global configuration automatically or copy entire agent home directories or upstream plugin repositories.
+See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs install` for the [interactive installer](docs/installer.md), with component selection, conflict checks, and backups (macOS/Linux, Node.js 20+). The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
 
 ## Configuration
 
@@ -36,6 +36,8 @@ Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base 
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/install.mjs`: test installation, backup, and recovery in isolated HOME directories, without network access or real global configuration changes.
 
 - `bash tests/tmux-smoke.sh`: check tmux input, completion markers, and output capture.
 - `node tests/tmux-pick.mjs`: check the tmux picker; requires globally installed Pi.
