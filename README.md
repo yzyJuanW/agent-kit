@@ -38,6 +38,18 @@ Merge the desired keys from `pi/settings.json` into `~/.pi/agent/settings.json`,
 
 Do not symlink the global settings file into this repository: Pi writes device and update state to it. This repository stores configuration inputs, not runtime state. Package versions are currently unpinned; pin versions you have actually verified when reproducibility becomes necessary. The configured model and provider must be available on the target machine; configure authentication separately.
 
+#### Blinking cursor in the VS Code terminal
+
+`showHardwareCursor: true` in `pi/settings.json` makes Pi use the terminal's native cursor instead of its own static drawn cursor. In VS Code, also merge the following into your user `settings.json` (open it through “Preferences: Open User Settings (JSON)” in the Command Palette), preserving other existing settings:
+
+```json
+{
+  "terminal.integrated.cursorBlinking": true
+}
+```
+
+`editor.cursorBlinking` affects only the code editor, not the integrated terminal. After merging both settings, quit Pi and run `pi -c` to resume the current session. Focus the input box and stop typing to confirm that the cursor blinks. This repository does not modify VS Code user settings automatically.
+
 #### Local tmux multi-picker
 
 `tmux-pick.ts` complements the tmux skill: the extension handles local selection, while the skill guides agent operations. Requires local tmux, with no additional npm packages or fzf. Only Pi's interactive TUI is supported.

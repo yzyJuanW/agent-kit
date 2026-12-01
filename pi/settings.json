@@ -10,5 +10,6 @@
   "defaultProvider": "deepseek",
   "defaultModel": "deepseek-flash",
   "hideThinkingBlock": true,
+  "showHardwareCursor": true,
   "theme": "eva-light"
 }

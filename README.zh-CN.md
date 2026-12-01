@@ -38,6 +38,18 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 不要把全局 settings 文件软链接到本仓库：Pi 会向其写入设备和更新状态。这里保存的是配置输入，不是运行状态。包暂未锁版本；需要复现特定版本时再固定实际验证过的版本。模型名称及 provider 必须在目标机器可用；认证单独配置。
 
+#### VS Code 终端光标闪烁
+
+`pi/settings.json` 中的 `showHardwareCursor: true` 让 Pi 使用终端原生光标，而不是自己绘制的静态光标。在 VS Code 中，还需将以下设置合并到用户 `settings.json`（通过命令面板「Preferences: Open User Settings (JSON)」打开），保留其他已有配置：
+
+```json
+{
+  "terminal.integrated.cursorBlinking": true
+}
+```
+
+`editor.cursorBlinking` 只影响代码编辑器，不影响集成终端。合并两处配置后退出 Pi，再运行 `pi -c` 恢复当前会话；聚焦输入框并停止输入，确认光标闪烁。仓库不会自动修改 VS Code 用户配置。
+
 #### tmux 本地多选器
 
 `tmux-pick.ts` 与 tmux Skill 配合：扩展负责本地选择，Skill 负责指导 Agent 操作。依赖本地 tmux；不需要额外 npm 包或 fzf，仅支持 Pi 交互式 TUI。
