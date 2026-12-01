@@ -54,7 +54,7 @@ node install.mjs restore <批次ID>
 | ID | 行为 |
 |---|---|
 | `tmux` | 链接到 `~/.agents/skills/tmux`，检查常见 Pi/Codex 专属目录的同名 Skill |
-| `tmux-pick`、`skill-mentions`、`codex-usage` | 链接到 `~/.pi/agent/extensions/` |
+| `tmux-pick`、`skill-mentions`、`codex-usage`、`desktop-notify` | 链接到 `~/.pi/agent/extensions/` |
 | `eva-themes` | 复制两个主题到 `~/.pi/agent/themes/`，不启用 |
 | `eva-light` | 合并 `theme` 设置，要求主题已存在或同时选择 `eva-themes` |
 | `pi-ui` | 合并 `hideThinkingBlock`、`showHardwareCursor` |

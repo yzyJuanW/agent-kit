@@ -28,6 +28,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 - [skill-mentions.ts](pi/extensions/skill-mentions.ts): complete `$skill` mentions in the editor and load them through Pi's native skill expansion, supporting one skill per message.
 - [codex-usage.ts](pi/extensions/codex-usage.ts): show remaining 5-hour and weekly allowances and reset times in the status bar when using `openai-codex`. `/codex-usage-hide` temporarily hides it and pauses automatic queries; `/codex-usage-refresh` refreshes immediately and restores the display. Hidden state is not persisted; reloading or switching sessions restores the default display.
 
+- [desktop-notify.ts](pi/extensions/desktop-notify.ts): silent local macOS/Linux desktop notifications after interactive runs longer than 10 seconds fully settle; cancelled runs stay silent. Use `/notify-test` to test delivery; see [setup and requirements](docs/guide.md#desktop-completion-notifications).
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base with Eva Theme colors, rather than being full ports.
@@ -36,6 +38,8 @@ Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base 
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/desktop-notify.mjs`: simulate both platforms to check notification arguments, timing, cancellation, and errors; requires Node.js with TypeScript stripping support and sends no real notifications.
 
 - `node tests/install.mjs`: test installation, backup, and recovery in isolated HOME directories, without network access or real global configuration changes.
 

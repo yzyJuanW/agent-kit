@@ -43,6 +43,18 @@ if (process.env.FAIL_PACKAGE === process.argv[3]) process.exit(7);
 try {
   {
     const f = fixture();
+    f.run(['install', 'desktop-notify', '--dry-run']);
+    assert.deepEqual(f.backups(), []);
+    f.run(['install', 'desktop-notify', '--yes']);
+    const target = path.join(f.home, '.pi/agent/extensions/desktop-notify.ts');
+    assert.equal(fs.readlinkSync(target), fileURLToPath(new URL('../pi/extensions/desktop-notify.ts', import.meta.url)));
+    f.run(['install', 'desktop-notify', '--yes']);
+    assert.equal(f.backups().length, 1);
+    f.run(['restore', f.backups()[0], '--yes']);
+    assert.equal(fs.existsSync(target), false);
+  }
+  {
+    const f = fixture();
     f.run(['install', 'tmux', 'eva-themes', '--dry-run']);
     assert.deepEqual(f.backups(), []);
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);

@@ -28,6 +28,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [skill-mentions.ts](pi/extensions/skill-mentions.ts)：在输入中补全 `$skill`，并通过 Pi 原生 Skill 展开加载，每条消息支持一个 Skill。
 - [codex-usage.ts](pi/extensions/codex-usage.ts)：使用 `openai-codex` 时，在状态栏显示 5 小时和每周剩余额度及重置时间。`/codex-usage-hide` 暂时隐藏并暂停自动查询；`/codex-usage-refresh` 立即刷新并恢复显示。隐藏状态不持久化，重载或切换会话后恢复默认显示。
 
+- [desktop-notify.ts](pi/extensions/desktop-notify.ts)：本机 macOS/Linux 无声桌面通知；交互式运行超过 10 秒并完全结束后提醒，手动取消不提醒。用 `/notify-test` 测试通知；[安装与要求](docs/guide.zh-CN.md#桌面完成通知)。
+
 ## 主题
 
 主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，采用 Eva Theme 配色，并非完整移植。
@@ -36,6 +38,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [eva-dark.json](pi/themes/eva-dark.json)：深色主题。
 
 ## 验证
+
+- `node tests/desktop-notify.mjs`：模拟两种系统，验证通知参数、耗时阈值、取消与错误提示；需要支持 TypeScript 类型擦除的 Node.js，不发送真实通知。
 
 - `node tests/install.mjs`：在隔离 HOME 中验证安装、备份和恢复，不访问网络或真实全局配置。
 

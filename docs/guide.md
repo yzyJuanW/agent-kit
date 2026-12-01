@@ -95,6 +95,24 @@ pi
 
 Pi inherits environment variables at startup; restart after changing them. Identical session names or pane IDs on different servers remain separate targets. Socket path aliases and multiple session views of the same pane are deduplicated. Programs and directories are local hints, not proof of SSH remote identity. There is currently no search, persistent selection, or automatic discovery of sockets at arbitrary paths.
 
+#### Desktop completion notifications
+
+`desktop-notify.ts` supports Pi's interactive TUI on local macOS/Linux desktops only, and requires Pi with the `agent_settled` event. Standalone terminals and VS Code integrated terminals use the same system notification path. SSH / VS Code Remote notifications are not forwarded to your local computer.
+
+```bash
+node install.mjs install desktop-notify
+```
+
+After installing, run `/reload` or restart Pi, then enter `/notify-test` to check delivery without a model call. For a temporary trial, use `pi -e ./pi/extensions/desktop-notify.ts`; do not load it twice alongside an installed copy.
+
+- macOS uses built-in `osascript` without requesting a sound. Check notification permissions and Focus settings if no banner appears; command success does not guarantee a visible banner.
+- Linux uses `notify-send` with the `suppress-sound` hint and needs a running desktop notification service and accessible user D-Bus session. Install `libnotify-bin` on Ubuntu/Debian or `libnotify` on Fedora. The notification service decides whether to honor the sound hint; disable notification sounds in desktop settings if needed.
+- Automatic retries, compaction, and queued continuations share one timer. Runs lasting more than 10 seconds notify once after fully settling. Cancelled runs, short runs, and non-TUI modes stay silent.
+- Notifications contain only the current directory name and fixed text, never response content. Ending does not imply task success. Banner style, history retention, and lock-screen visibility depend on the OS; directory names may still appear on the lock screen.
+- Missing commands or notification-service errors produce a warning inside Pi. This first version does not forward remote events, focus windows on click, or detect window focus.
+
+Run `node tests/desktop-notify.mjs` to check simulated events and both platforms' command arguments (requires Node.js with TypeScript stripping). Confirm actual banners on each target desktop with `/notify-test`.
+
 #### Eva light and dark themes
 
 `pi/themes/eva-light.json` and `pi/themes/eva-dark.json` use Pi's built-in light/dark themes as a base, with blue accents, foreground colors, and HTML export page backgrounds from Eva Theme. They are not full ports. The logo and layout stay unchanged; open-tui inherits Pi's accent color.

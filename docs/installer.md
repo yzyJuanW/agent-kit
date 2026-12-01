@@ -54,7 +54,7 @@ node install.mjs restore <batch-id>
 | ID | Action |
 |---|---|
 | `tmux` | Link to `~/.agents/skills/tmux`; check common Pi/Codex-specific directories for duplicate skills |
-| `tmux-pick`, `skill-mentions`, `codex-usage` | Link into `~/.pi/agent/extensions/` |
+| `tmux-pick`, `skill-mentions`, `codex-usage`, `desktop-notify` | Link into `~/.pi/agent/extensions/` |
 | `eva-themes` | Copy both themes into `~/.pi/agent/themes/`, without activation |
 | `eva-light` | Merge the `theme` setting; requires an existing theme or selecting `eva-themes` too |
 | `pi-ui` | Merge `hideThinkingBlock` and `showHardwareCursor` |

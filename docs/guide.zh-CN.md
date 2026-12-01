@@ -95,6 +95,24 @@ pi
 
 环境变量在 Pi 启动时继承，修改后需重新启动。不同 server 中同名 session 或相同 pane ID 会保留为不同目标；同一 socket 的路径别名和同一 pane 的多个 session 展示会去重。程序名和目录仅是本地线索，不代表 SSH 远端身份。目前不做搜索、持久化选择或任意路径 socket 自动发现。
 
+#### 桌面完成通知
+
+`desktop-notify.ts` 仅支持本机 macOS/Linux 桌面的 Pi 交互式 TUI，需要支持 `agent_settled` 事件的 Pi。普通终端和 VS Code 集成终端使用相同的系统通知路径；不支持将 SSH / VS Code Remote 上的通知转发到本地。
+
+```bash
+node install.mjs install desktop-notify
+```
+
+安装后执行 `/reload` 或重启 Pi，再输入 `/notify-test`，无需调用模型即可验证弹窗。也可先用 `pi -e ./pi/extensions/desktop-notify.ts` 临时试用，不要与已安装版本重复加载。
+
+- macOS 使用内置 `osascript`，不指定提示音。若未出现弹窗，检查系统通知权限和专注模式；发送命令成功不代表弹窗可见。
+- Linux 使用 `notify-send` 和 `suppress-sound` 提示，需要运行中的桌面通知服务及可访问的用户 D-Bus 会话。Ubuntu/Debian 可安装 `libnotify-bin`，Fedora 可安装 `libnotify`。声音提示是否被遵循由通知服务决定；必要时在桌面设置中关闭通知声音。
+- 自动重试、上下文压缩与排队续跑合并计时；超过 10 秒并完全停止后才提醒一次。手动取消、短任务及非 TUI 模式不提醒。
+- 通知只含当前目录名与固定提示，不包含回答正文；“已结束”不保证任务成功。弹窗样式、保留记录和锁屏显示由系统控制，目录名仍可能出现在锁屏上。
+- 命令缺失或通知服务报错会在 Pi 内显示警告。第一版不做远程转发、点击定位窗口或焦点检测。
+
+运行 `node tests/desktop-notify.mjs` 验证模拟事件与两种系统的命令参数（需要支持 TypeScript 类型擦除的 Node.js）；真实弹窗需在目标桌面通过 `/notify-test` 人工确认。
+
 #### Eva 浅色与深色主题
 
 `pi/themes/eva-light.json` 和 `pi/themes/eva-dark.json` 以 Pi 内置浅色/深色主题为基础，采用 Eva Theme 的蓝色、正文色和 HTML 导出页面背景色，并非完整移植。Logo 和布局不变；open-tui 自动沿用 Pi 的强调色。

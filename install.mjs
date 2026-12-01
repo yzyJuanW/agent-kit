@@ -35,7 +35,7 @@ const settingsPath = path.join(home, '.pi/agent/settings.json');
 const defaults = JSON.parse(fs.readFileSync(path.join(repo, 'pi/settings.json'), 'utf8'));
 const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
-  ...['tmux-pick', 'skill-mentions', 'codex-usage'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
+  ...['tmux-pick', 'skill-mentions', 'codex-usage', 'desktop-notify'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
   { id: 'eva-themes', label: t('复制 Eva 主题（不启用）', 'Copy Eva themes (without activation)'), copies: ['eva-light', 'eva-dark'].map(n => [`pi/themes/${n}.json`, `.pi/agent/themes/${n}.json`]), needs: ['pi'] },
   { id: 'eva-light', label: t('启用 Eva 浅色主题（需安装主题）', 'Activate Eva Light (theme installation required)'), keys: ['theme'], needs: ['pi'] },
   { id: 'pi-ui', label: t('Pi 界面偏好', 'Pi interface preferences'), keys: ['hideThinkingBlock', 'showHardwareCursor'], needs: ['pi'] },
