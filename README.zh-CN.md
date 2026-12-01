@@ -8,10 +8,11 @@
 
 - `AGENTS.md`：跨项目通用规范，不是仅针对本仓库的开发说明。
 - `skills/tmux/`：基于 mitsuhiko/agent-stuff 改写的终端操作 Skill；来源与许可说明见 [UPSTREAM.md](skills/tmux/UPSTREAM.md)。
-- `pi/settings.json`：现有 Pi 第三方包声明及个人偏好；插件源码由 Pi 自己安装管理。
+- `pi/settings.json`：现有 Pi 第三方包声明及个人偏好；第三方插件源码由 Pi 自己安装管理。
+- `pi/extensions/`：自有 Pi 扩展，包括本地 tmux 多选器 `tmux-pick.ts`。
 - `codex/config.toml.example`：从本机配置人工挑选的偏好，不是完整配置备份。
 
-不保存认证、密钥、会话、缓存、数据库、终端捕获、设备标识和机器专属项目配置。`.gitignore` 只是辅助，提交前仍应检查差异。将来有自有 Pi 扩展时再添加 `extensions/` 和必要的 package manifest；目前没有 npm 发布或同步框架。
+不保存认证、密钥、会话、缓存、数据库、终端捕获、设备标识和机器专属项目配置。`.gitignore` 只是辅助，提交前仍应检查差异。自有扩展以单文件安装，目前没有 npm 发布或同步框架。
 
 ## 安装与同步
 
@@ -36,6 +37,50 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 将 `pi/settings.json` 中需要的键合并到 `~/.pi/agent/settings.json`，保留已有的其他设置和包声明。执行 `pi update --extensions` 安装/协调配置中的包，并重启检查加载结果。
 
 不要把全局 settings 文件软链接到本仓库：Pi 会向其写入设备和更新状态。这里保存的是配置输入，不是运行状态。包暂未锁版本；需要复现特定版本时再固定实际验证过的版本。模型名称及 provider 必须在目标机器可用；认证单独配置。
+
+#### tmux 本地多选器
+
+`tmux-pick.ts` 与 tmux Skill 配合：扩展负责本地选择，Skill 负责指导 Agent 操作。依赖本地 tmux；不需要额外 npm 包或 fzf，仅支持 Pi 交互式 TUI。
+
+先在仓库根目录临时试用（不更改全局配置）：
+
+```bash
+pi -e ./pi/extensions/tmux-pick.ts --skill ./skills/tmux
+```
+
+长期使用时，在确认目标不存在后安装软链接（Skill 已按上文安装则不重复安装）：
+
+```bash
+REPO=$(pwd -P)
+mkdir -p "$HOME/.pi/agent/extensions"
+ln -s "$REPO/pi/extensions/tmux-pick.ts" "$HOME/.pi/agent/extensions/tmux-pick.ts"
+```
+
+执行 `/reload` 或重启 Pi。软链接会跟随仓库修改；加载更新仍需 `/reload`。不要同时用 `-e` 和全局链接重复加载。
+
+使用流程：
+
+1. 输入 `/tmux-pick` 并回车。扫描和选择不调用模型，完整列表不进入模型上下文。
+2. 用上下键移动、空格勾选多个 pane，回车确认；Esc 取消。列表展示 session/window/pane、程序和本地目录，下方显示当前行的 socket。上下键、确认和取消遵循 Pi 的选择器键位设置。
+3. 选中的目标以编号 JSON 记录添加到输入框，**不会自动发送**。追加任务，例如「使用 tmux Skill，终端 1 跑测试，终端 2 只查看最近报错」，检查后发送。提示词中的编号以添加后的记录为准。
+4. 选中信息在发送后才消耗输入 token；Agent 仍需检查目标身份、终端状态和操作权限。取消或未勾选时不会添加内容。重复调用会追加新的记录块，发送前删除不需要的旧块。
+
+自动发现 `/tmp/tmux-<uid>/`、`$TMUX_TMPDIR/tmux-<uid>/` 和继承的 `$TMUX` socket，仅连接当前用户拥有的 socket。不存在的常规目录忽略；失效 socket 或查询失败会提示，其他可用目标仍可选择。不扫描全盘，不读取屏幕历史，也不向 pane 发送输入。
+
+自定义 socket 可临时加入（命令参数整体作为一个绝对路径，含空格也无需引号）：
+
+```text
+/tmux-pick /absolute/path/to/socket
+```
+
+多个常用自定义 socket 可在启动 Pi 前配置 JSON 数组：
+
+```bash
+export PI_TMUX_SOCKETS='["/absolute/path/socket-a", "/absolute/path/socket-b"]'
+pi
+```
+
+环境变量在 Pi 启动时继承，修改后需重新启动。不同 server 中同名 session 或相同 pane ID 会保留为不同目标；同一 socket 的路径别名和同一 pane 的多个 session 展示会去重。程序名和目录仅是本地线索，不代表 SSH 远端身份。第一版不做搜索、持久化选择或任意路径 socket 自动发现。
 
 #### Eva 浅色与深色主题
 
@@ -79,4 +124,6 @@ cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
 
 运行 `bash tests/tmux-smoke.sh`。测试使用随机私有 socket 和空 tmux 配置，只清理自己创建的测试 server，不触碰用户现有会话。覆盖字面输入、含退出码的唯一完成标记、大输出落盘，以及停止等待后任务仍能继续完成。
 
-此本地冒烟测试不覆盖真实 SSH/sudo 认证、人工交接、Agent 自动发现 Skill 或 Pi 插件加载；这些需要在安装后由用户进行交互验证。
+运行 `node tests/tmux-pick.mjs` 检查选择器（需要全局安装 Pi；非标准安装可用 `PI_PACKAGE_ROOT` 指定 Pi 包根目录）。它仅查询私有测试 server，覆盖跨 socket 发现、别名去重、相同 pane ID、错误提示、多选/取消、保留草稿，以及窄屏/中文渲染宽度；不调用模型。
+
+这些测试不覆盖真实 SSH/sudo 认证、人工交接、Agent 自动发现 Skill 或完整 Pi 交互式加载/显示；这些需要在安装后由用户进行交互验证。

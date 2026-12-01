@@ -8,10 +8,11 @@ The source of truth for my personal agent configuration: shared instructions, sa
 
 - `AGENTS.md`: shared instructions for use across projects, not development instructions specific to this repository.
 - `skills/tmux/`: a terminal-operation skill adapted from mitsuhiko/agent-stuff. See [UPSTREAM.md](skills/tmux/UPSTREAM.md) for provenance and licensing notes (in Chinese).
-- `pi/settings.json`: existing third-party Pi package declarations and personal preferences. Pi installs and manages plugin source code itself.
+- `pi/settings.json`: existing third-party Pi package declarations and personal preferences. Pi installs and manages third-party plugin source code itself.
+- `pi/extensions/`: custom Pi extensions, including the local tmux multi-picker `tmux-pick.ts`.
 - `codex/config.toml.example`: preferences manually selected from the local configuration, not a complete configuration backup.
 
-Authentication data, secrets, sessions, caches, databases, terminal captures, device identifiers, and machine-specific project settings stay outside this repository. `.gitignore` is only a convenience; always review changes before committing. Add `extensions/` and a package manifest only when there are custom Pi extensions to maintain. There is currently no npm publishing or synchronization framework.
+Authentication data, secrets, sessions, caches, databases, terminal captures, device identifiers, and machine-specific project settings stay outside this repository. `.gitignore` is only a convenience; always review changes before committing. Custom extensions are installed as individual files. There is currently no npm publishing or synchronization framework.
 
 ## Installation and synchronization
 
@@ -36,6 +37,50 @@ This affects all projects, and subsequent edits to the repository file immediate
 Merge the desired keys from `pi/settings.json` into `~/.pi/agent/settings.json`, preserving other existing settings and package declarations. Run `pi update --extensions` to install/reconcile the configured packages, then restart and check that they load.
 
 Do not symlink the global settings file into this repository: Pi writes device and update state to it. This repository stores configuration inputs, not runtime state. Package versions are currently unpinned; pin versions you have actually verified when reproducibility becomes necessary. The configured model and provider must be available on the target machine; configure authentication separately.
+
+#### Local tmux multi-picker
+
+`tmux-pick.ts` complements the tmux skill: the extension handles local selection, while the skill guides agent operations. Requires local tmux, with no additional npm packages or fzf. Only Pi's interactive TUI is supported.
+
+Try it from the repository root without changing global configuration:
+
+```bash
+pi -e ./pi/extensions/tmux-pick.ts --skill ./skills/tmux
+```
+
+For regular use, install a symlink after checking that the destination does not exist (do not reinstall the skill if already installed above):
+
+```bash
+REPO=$(pwd -P)
+mkdir -p "$HOME/.pi/agent/extensions"
+ln -s "$REPO/pi/extensions/tmux-pick.ts" "$HOME/.pi/agent/extensions/tmux-pick.ts"
+```
+
+Run `/reload` or restart Pi. Symlinks track repository changes; loading updates still requires `/reload`. Do not load both the global link and `-e` simultaneously.
+
+Workflow:
+
+1. Enter `/tmux-pick`. Discovery and selection make no model calls; the full list stays out of model context.
+2. Move with Up/Down, toggle multiple panes with Space, confirm with Enter, or cancel with Esc. Rows show session/window/pane, program, and local directory; the current row's socket appears below. Navigation, confirmation, and cancellation respect Pi's selector keybindings.
+3. Selected targets are added to the editor as numbered JSON records, **never sent automatically**. Append a task such as “Use the tmux skill; run tests in terminal 1 and only inspect recent errors in terminal 2,” review, then send. Refer to the numbers in the inserted records.
+4. Selected metadata costs input tokens only once submitted. The agent must still verify identity, input state, and permission. Cancellation or confirming without selections adds nothing. Repeated invocation appends another block; remove unwanted older blocks before sending.
+
+Discovery covers `/tmp/tmux-<uid>/`, `$TMUX_TMPDIR/tmux-<uid>/`, and the inherited `$TMUX` socket, connecting only to sockets owned by the current user. Missing conventional directories are ignored; stale sockets and query failures produce warnings while other targets remain selectable. No full-disk scans, screen-history capture, or pane input.
+
+Temporarily include a custom socket (the whole command argument is one absolute path; do not quote it even if it contains spaces):
+
+```text
+/tmux-pick /absolute/path/to/socket
+```
+
+For multiple frequently used custom sockets, set a JSON array before starting Pi:
+
+```bash
+export PI_TMUX_SOCKETS='["/absolute/path/socket-a", "/absolute/path/socket-b"]'
+pi
+```
+
+Pi inherits environment variables at startup; restart after changing them. Identical session names or pane IDs on different servers remain separate targets. Socket path aliases and multiple session views of the same pane are deduplicated. Programs and directories are local hints, not proof of SSH remote identity. This first version has no search, persistent selection, or automatic discovery of sockets at arbitrary paths.
 
 #### Eva light and dark themes
 
@@ -79,4 +124,6 @@ You can also request a separate test session. The agent should immediately provi
 
 Run `bash tests/tmux-smoke.sh`. The test uses a random private socket and an empty tmux configuration. It cleans up only its own test server and leaves existing user sessions untouched. It covers literal input, a unique completion marker with an exit status, large-output capture to a file, and a task continuing to completion after observation times out.
 
-This local smoke test does not cover real SSH/sudo authentication, human handoffs, automatic skill discovery, or Pi plugin loading. Verify those interactively after installation.
+Run `node tests/tmux-pick.mjs` to check the picker (requires globally installed Pi; set `PI_PACKAGE_ROOT` to the Pi package root for a nonstandard installation). It only queries private test servers, covering cross-socket discovery, alias deduplication, identical pane IDs, diagnostics, multi-select/cancellation, draft preservation, and narrow/CJK rendering widths. It makes no model calls.
+
+These tests do not cover real SSH/sudo authentication, human handoffs, automatic skill discovery, or full interactive Pi loading/display. Verify those interactively after installation.
