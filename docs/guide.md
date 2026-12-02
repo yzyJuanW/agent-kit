@@ -95,6 +95,20 @@ pi
 
 Pi inherits environment variables at startup; restart after changing them. Identical session names or pane IDs on different servers remain separate targets. Socket path aliases and multiple session views of the same pane are deduplicated. Programs and directories are local hints, not proof of SSH remote identity. There is currently no search, persistent selection, or automatic discovery of sockets at arbitrary paths.
 
+#### Pre-send network check
+
+```bash
+node install.mjs install network-check
+```
+
+Run `/reload` or restart Pi after installing. For a temporary trial use `pi -e ./pi/extensions/network-check.ts`; do not load both copies.
+
+Only user submissions in the TUI are checked (including submissions during a run), not RPC, non-interactive calls, extension-injected messages, continuations after tools, or local commands. Each submission sends an unauthenticated HEAD request to the current model's `baseUrl`, without prompt content, redirects, or generation calls. Any HTTP response passes, including 401, 405, 429 and 5xx; this is not a service health check. Connection errors or a 2-second timeout offer retry, bypass for this submission, or cancel and retain input; Escape cancels. Blocked prompts do not enter session history. Cancelled inline images stay in memory for the next interactive submission; reload/session replacement clears them.
+
+The probe reuses Pi's global `fetch` proxy configuration (such as global `httpProxy`, HTTP(S)_PROXY and NO_PROXY), without switching proxies itself. Provider-scoped environment overrides, auth-resolved endpoints, custom transports and virtual-model routing can differ from the probe, so a one-time bypass remains available. Passing does not guarantee a successful model request; slow connections may frequently time out.
+
+Manual verification: stop the proxy or disconnect Wi-Fi, submit text, and confirm the failure/timeout dialog. Cancel and check that the input remains without a new prompt in session history, then reconnect and retry. Also check image attachments and mid-run submissions in the actual TUI.
+
 #### Desktop completion notifications
 
 `desktop-notify.ts` supports Pi's interactive TUI on local macOS/Linux desktops only, and requires Pi with the `agent_settled` event. Standalone terminals and VS Code integrated terminals use the same system notification path. SSH / VS Code Remote notifications are not forwarded to your local computer.

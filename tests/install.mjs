@@ -86,15 +86,15 @@ try {
     assert.equal(selected.has('agents-codex'), false, 'group selection stays inside its subtree');
     assert.equal(selected.has('pi-memory'), true);
   }
-  {
+  for (const extension of ['desktop-notify', 'network-check']) {
     const f = fixture();
-    f.run(['install', 'desktop-notify', '--dry-run']);
+    f.run(['install', extension, '--dry-run']);
     assert.deepEqual(f.backups(), []);
-    f.run(['install', 'desktop-notify', '--yes']);
-    const target = path.join(f.home, '.pi/agent/extensions/desktop-notify.ts');
+    f.run(['install', extension, '--yes']);
+    const target = path.join(f.home, `.pi/agent/extensions/${extension}.ts`);
     assert.equal(fs.lstatSync(target).isSymbolicLink(), false);
-    assert.deepEqual(fs.readFileSync(target), fs.readFileSync(new URL('../pi/extensions/desktop-notify.ts', import.meta.url)));
-    f.run(['install', 'desktop-notify', '--yes']);
+    assert.deepEqual(fs.readFileSync(target), fs.readFileSync(new URL(`../pi/extensions/${extension}.ts`, import.meta.url)));
+    f.run(['install', extension, '--yes']);
     assert.equal(f.backups().length, 1);
     f.run(['restore', f.backups()[0], '--yes']);
     assert.equal(fs.existsSync(target), false);

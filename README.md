@@ -32,6 +32,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [sudo-terminal.ts](pi/extensions/sudo-terminal.ts): provides `sudo_terminal` to run local sudo commands in an interactive terminal after human approval. Passwords go directly to sudo, never through chat. Output is visible only in the terminal; the model receives exit status only. Remote SSH sudo is not supported.
 
+- [network-check.ts](pi/extensions/network-check.ts): check the current model endpoint before each interactive submission. On a connection error or 2-second timeout, retry, bypass once, or cancel and restore input; never automatically resend. Covers all providers without checking authentication or service health; see [setup and limitations](docs/guide.md#pre-send-network-check).
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base with Eva Theme colors, rather than being full ports.
@@ -40,6 +42,8 @@ Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base 
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/network-check.mjs`: check allowing, blocking, retrying, bypassing, input preservation, and local HTTP probing/timeouts; no external services, requires Node.js with TypeScript stripping support.
 
 - `node tests/desktop-notify.mjs`: simulate both platforms to check notification arguments, timing, cancellation, and errors; requires Node.js with TypeScript stripping support and sends no real notifications.
 

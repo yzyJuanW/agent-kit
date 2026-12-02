@@ -32,6 +32,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [sudo-terminal.ts](pi/extensions/sudo-terminal.ts)：提供 `sudo_terminal` 工具，经本人确认后在本地交互式终端执行 sudo；密码直接交给 sudo，不进入聊天。输出仅在终端显示，模型只收到退出状态。不支持远程 SSH sudo。
 
+- [network-check.ts](pi/extensions/network-check.ts)：每次交互式提交前检查当前模型服务的连通性；2 秒超时或连接失败时，可重试、本次跳过或取消并恢复输入，不自动重发。覆盖所有提供方，不检查鉴权或服务健康；[安装与限制](docs/guide.zh-CN.md#发送前网络检查)。
+
 ## 主题
 
 主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，采用 Eva Theme 配色，并非完整移植。
@@ -40,6 +42,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [eva-dark.json](pi/themes/eva-dark.json)：深色主题。
 
 ## 验证
+
+- `node tests/network-check.mjs`：验证放行、拦截、重试、跳过、输入保留，以及本地 HTTP 探测和超时；不调用外部服务，需要支持 TypeScript 类型擦除的 Node.js。
 
 - `node tests/desktop-notify.mjs`：模拟两种系统，验证通知参数、耗时阈值、取消与错误提示；需要支持 TypeScript 类型擦除的 Node.js，不发送真实通知。
 
