@@ -33,6 +33,7 @@ const repo = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
 const backupRoot = path.join(home, '.local/state/agent-kit/backups');
 const settingsPath = path.join(home, '.pi/agent/settings.json');
+const legacySkills = ['.codex/skills/tmux', '.pi/agent/skills/tmux'].map(relative => path.join(home, relative));
 const defaults = JSON.parse(fs.readFileSync(path.join(repo, 'pi/settings.json'), 'utf8'));
 const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
@@ -124,7 +125,7 @@ function plan(items, link = false) {
   const add = (target, after, label, merge = false) => {
     checkParents(target);
     const before = snapshot(target);
-    if (before.type === 'directory' && target !== path.join(home, '.agents/skills/tmux')) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
+    if (before.type === 'directory' && target !== path.join(home, '.agents/skills/tmux') && !legacySkills.includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
     if (equal(before, after)) { messages.push(t(`一致，跳过：${label}`, `Unchanged, skipping: ${label}`)); return; }
     actions.push({ target, before, after, label, conflict: !merge && before.type !== 'absent' });
   };
@@ -132,9 +133,6 @@ function plan(items, link = false) {
     try {
       for (const cmd of item.needs || []) if (!executable(cmd)) throw new Error(t(`缺少命令 ${cmd}`, `Missing command: ${cmd}`));
       if ((item.needs || []).includes('pi') && process.env.PI_CODING_AGENT_DIR) throw new Error(t('请取消 PI_CODING_AGENT_DIR，安装器只支持默认用户目录', 'Unset PI_CODING_AGENT_DIR; only the default user directory is supported'));
-      if (item.id === 'tmux') {
-        for (const relative of ['.codex/skills/tmux', '.pi/agent/skills/tmux']) if (stat(path.join(home, relative))) throw new Error(t(`可能重复安装：~/${relative}，请先人工处理`, `Possible duplicate installation: ~/${relative}; resolve manually first`));
-      }
       for (const [src, dst] of [...(item.links || []), ...(item.id === 'eva-themes' ? item.copies : [])]) {
         const source = path.join(repo, src);
         fs.accessSync(source);
@@ -144,6 +142,13 @@ function plan(items, link = false) {
       for (const [src, dst] of item.id === 'eva-themes' ? [] : item.copies || []) {
         const target = path.join(home, dst), before = snapshot(target);
         add(target, { type: 'file', data: fs.readFileSync(path.join(repo, src)).toString('base64'), mode: before.type === 'file' ? before.mode : 0o600 }, item.label);
+      }
+      // Install the canonical resource before removing duplicates. Each old location
+      // is independently journaled, so failure/recovery retains its original content.
+      if (item.id === 'tmux') {
+        for (const target of legacySkills) if (stat(target)) {
+          add(target, { type: 'absent' }, t('迁移 tmux：备份并移除旧位置（统一目录使用仓库版本，不合并旧修改）', 'Migrate tmux: back up and remove old location (canonical directory uses repository version; local edits are not merged)'));
+        }
       }
       if (item.id === 'eva-light' && !items.some(i => i.id === 'eva-themes') && !fs.existsSync(path.join(home, '.pi/agent/themes/eva-light.json'))) throw new Error(t('请同时选择 eva-themes，或先安装主题', 'Select eva-themes too, or install the theme first'));
       if (item.id === 'tmux-pick') messages.push(t('tmux-pick：建议配合 tmux Skill 使用', 'tmux-pick: recommended with the tmux skill'));
@@ -253,7 +258,7 @@ function loadBatch(id) {
   if (stat(file)?.isSymbolicLink()) throw new Error(t('备份清单不能是软链接', 'Backup manifest must not be a symlink'));
   const b = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (b.version !== 1 || b.home !== home || !Array.isArray(b.entries)) throw new Error(t('备份版本或 HOME 不匹配', 'Backup version or HOME does not match'));
-  const allowed = new Set([settingsPath, ...catalog.flatMap(i => [...(i.links || []), ...(i.copies || [])].map(([, dst]) => path.join(home, dst)))]);
+  const allowed = new Set([settingsPath, ...legacySkills, ...catalog.flatMap(i => [...(i.links || []), ...(i.copies || [])].map(([, dst]) => path.join(home, dst)))]);
   for (const e of b.entries) {
     if (!allowed.has(e.target)) throw new Error(t(`清单中有非管理目标：${e.target}`, `Manifest contains an unmanaged target: ${e.target}`));
     for (const s of [e.before, e.after].filter(Boolean)) if (!['absent', 'file', 'link', 'directory'].includes(s.type) || (s.type === 'file' && (typeof s.data !== 'string' || !Number.isInteger(s.mode))) || (s.type === 'link' && typeof s.target !== 'string')) throw new Error(t('无效备份状态', 'Invalid backup state'));
@@ -292,13 +297,26 @@ async function interactive(start = 'home', flags = new Set()) {
     const lines = [...details];
     show(p, { log: text => lines.push(...text.split('\n')), error: text => lines.push(...text.split('\n')) });
     const conflict = p.actions.some(a => a.conflict) && !flags.has('--replace');
-    if (conflict) lines.push(t('冲突阻断：请先比较文件；确需替换时以 --replace 重新运行。', 'Blocked by conflicts: compare files first; rerun with --replace only if intended.'));
+    if (p.errors.length) lines.push(t('请先解决以上阻断错误；本次不能继续安装。', 'Resolve blocking errors above before continuing.'));
+    else if (conflict) lines.push(kind === 'install'
+      ? t('存在冲突：继续后可选择备份并替换冲突项；默认不覆盖。', 'Conflicts detected: continue to choose backup and replacement; no overwrite by default.')
+      : t('冲突阻断：请先比较文件；确需替换时以 --replace 重新运行。', 'Blocked by conflicts: compare files first; rerun with --replace only if intended.'));
     if (!p.actions.length) lines.push(t('无需变更', 'No changes needed'));
     const state = { cursor: 0 };
     while (true) {
       const result = await view(t('计划与检查结果', 'Plan and checks'), lines, state, true);
       if (result === 'quit') return 'quit';
-      if (result === 'back' || kind === 'doctor' || flags.has('--dry-run') || p.errors.length || conflict || !p.actions.length) return 'back';
+      if (result === 'back' || kind === 'doctor' || flags.has('--dry-run') || p.errors.length || (conflict && kind !== 'install') || !p.actions.length) return 'back';
+      // Approval applies only to this plan, never to subsequent menu installs.
+      if (conflict) {
+        const choice = { cursor: 0 };
+        const decision = await view(t('如何处理冲突？', 'Resolve installation conflicts'), [
+          t('返回计划，不覆盖', 'Return to plan without overwriting'),
+          t('备份并替换冲突项，继续安装', 'Back up and replace conflicts, then install'),
+        ], choice);
+        if (decision === 'quit') return 'quit';
+        if (decision !== 'enter' || choice.cursor === 0) continue;
+      }
       const approval = await confirm(t);
       if (approval === 'quit') return 'quit';
       if (approval !== 'yes') continue;

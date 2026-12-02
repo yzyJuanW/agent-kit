@@ -2,7 +2,7 @@
 
 [English](installer.md) | 中文 · [返回指南](guide.zh-CN.md)
 
-支持 macOS/Linux、Node.js 20+，无 npm 依赖，只修改当前用户的全局资源。不会安装 Pi、Codex、tmux 或 Node.js 本身。Skills、扩展、主题和 AGENTS.md 默认复制，安装后不依赖仓库位置。选择组件后可选择复制或软链接；命令行用 `--link` 启用软链接，此时须保持仓库位置稳定。复制资源需重新安装以更新；配置合并、Codex 片段及第三方包不受此选项影响。切换方式遇到冲突仍需 `--replace`，并先备份。
+支持 macOS/Linux、Node.js 20+，无 npm 依赖，只修改当前用户的全局资源。不会安装 Pi、Codex、tmux 或 Node.js 本身。Skills、扩展、主题和 AGENTS.md 默认复制，安装后不依赖仓库位置。选择组件后可选择复制或软链接；命令行用 `--link` 启用软链接，此时须保持仓库位置稳定。复制资源需重新安装以更新；配置合并、Codex 片段及第三方包不受此选项影响。切换方式遇到冲突需在菜单授权或使用 `--replace`，并先备份。
 
 从仓库根目录运行：
 
@@ -20,7 +20,7 @@ node install.mjs list
 - 执行期间不处理菜单返回键；结束后保留日志，按 Enter 返回。失败时显示错误和已有的恢复提示，不自动回滚。
 - 「备份与恢复」查看已有批次及恢复计划，不提供独立全量备份；仍在实际修改前自动备份。
 
-交互菜单需要输入和输出均连接终端；非终端无参数运行显示帮助。显式组件 ID 的命令保持原有行为。菜单始终要求输入 `yes`，即使传入 `--yes`；自动化请明确列出组件 ID。可用 `node install.mjs menu --replace` 在检查冲突后允许菜单内替换，或用 `node install.mjs install --dry-run` 只浏览计划。
+交互菜单需要输入和输出均连接终端；非终端无参数运行显示帮助。显式组件 ID 的命令保持原有行为。菜单始终要求输入 `yes`，即使传入 `--yes`；自动化请明确列出组件 ID。交互安装发现文件冲突时，继续后可选择「备份并替换冲突项，继续安装」；默认返回计划、不覆盖，选择替换后仍须输入 `yes`。授权仅限当前计划，不跳过依赖或路径安全错误；恢复冲突仍需 `--replace`。也可用 `node install.mjs menu --replace` 预先允许替换，或用 `node install.mjs install --dry-run` 只浏览计划。
 
 ## 语言
 
@@ -56,13 +56,13 @@ node install.mjs restore <批次ID> --dry-run
 node install.mjs restore <批次ID>
 ```
 
-`--yes` 不允许覆盖冲突，`--replace` 才允许。任何阻断项都会阻止整次安装。`doctor` 未指定组件时检查全部；缺少任一组件的依赖会返回非零退出码，不表示已安装的其他组件损坏。`--dry-run` 展示冲突但不执行；阻断错误仍返回非零。无变更时不创建备份。
+命令行的 `--yes` 不允许覆盖冲突，`--replace` 才允许；交互安装也可在冲突选择页明确授权替换。任何阻断项都会阻止整次安装。`doctor` 未指定组件时检查全部；缺少任一组件的依赖会返回非零退出码，不表示已安装的其他组件损坏。`--dry-run` 展示冲突但不执行；阻断错误仍返回非零。无变更时不创建备份。
 
 ## 组件与修改范围
 
 | ID | 行为 |
 |---|---|
-| `tmux` | 复制完整目录（或软链接）到 `~/.agents/skills/tmux`，检查常见 Pi/Codex 专属目录的同名 Skill |
+| `tmux` | 复制完整目录（或软链接）到 `~/.agents/skills/tmux`，将 `~/.pi/agent/skills/tmux`、`~/.codex/skills/tmux` 的重复安装列为迁移冲突；授权后先安装统一目录，再备份并移除旧位置。使用仓库版本，不合并旧修改；恢复会还原旧位置 |
 | `tmux-pick`、`skill-mentions`、`codex-usage`、`desktop-notify` | 复制（或软链接）到 `~/.pi/agent/extensions/` |
 | `eva-themes` | 复制（或软链接）两个主题到 `~/.pi/agent/themes/`，不启用 |
 | `eva-light` | 合并 `theme` 设置，要求主题已存在或同时选择 `eva-themes` |

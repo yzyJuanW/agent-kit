@@ -183,8 +183,31 @@ try {
   }
   {
     const f = fixture();
-    f.put('.codex/skills/tmux/SKILL.md', 'existing');
+    const oldFile = f.put('.codex/skills/tmux/SKILL.md', 'existing', 0o640);
+    const outside = f.put('original-skill/SKILL.md', 'linked content');
+    const oldLink = path.join(f.home, '.pi/agent/skills/tmux');
+    fs.mkdirSync(path.dirname(oldLink), { recursive: true });
+    fs.symlinkSync(path.dirname(outside), oldLink);
+    f.run(['install', 'tmux', '--dry-run']);
     f.run(['install', 'tmux', '--yes'], 1);
+    assert.deepEqual(f.backups(), []);
+    assert.equal(fs.readFileSync(oldFile, 'utf8'), 'existing');
+    f.run(['install', 'tmux', '--replace', '--yes']);
+    const batch = f.backups()[0];
+    assert.equal(fs.existsSync(oldFile), false);
+    assert.equal(fs.existsSync(oldLink), false);
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'linked content');
+    assert.ok(fs.existsSync(path.join(f.home, '.agents/skills/tmux/SKILL.md')));
+    f.run(['install', 'tmux', '--yes']);
+    assert.equal(f.backups().length, 1);
+    f.run(['restore', batch, '--yes']);
+    assert.equal(fs.readFileSync(oldFile, 'utf8'), 'existing');
+    assert.equal(fs.statSync(oldFile).mode & 0o777, 0o640);
+    assert.equal(fs.readlinkSync(oldLink), path.dirname(outside));
+    assert.equal(fs.existsSync(path.join(f.home, '.agents/skills/tmux')), false);
+  }
+  {
+    const f = fixture();
     f.run(['install', 'unknown', '--yes'], 1);
     f.run(['install', 'eva-light', '--yes'], 1);
     f.run(['install', 'pi-ui', '--yes'], 1, { PATH: '' });

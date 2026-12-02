@@ -108,6 +108,35 @@ with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
     finally:
         terminal.close()
 
+    # A conflict is opt-in, still needs typed confirmation, and is recoverable.
+    target.write_text('original local content')
+    terminal = Terminal(home, 'install')
+    try:
+        screen = terminal.screen('Enter Preview')
+        rows = screen.split('\x1b[H')[-1].splitlines()[2:-2]
+        index = next(i for i, row in enumerate(rows) if 'Codex snippet' in row)
+        terminal.send('\x1b[B' * index + ' ', '[✓] Codex snippet')
+        terminal.send('\r', 'Installation mode')
+        terminal.send('\r', 'Plan and checks')
+        terminal.send('\r', 'Resolve installation conflicts')
+        terminal.send('\r', 'Plan and checks')  # default refuses overwrite
+        assert target.read_text() == 'original local content'
+        terminal.send('\r', 'Resolve installation conflicts')
+        terminal.send('\x1b[B\r', 'Type yes, then Enter.')
+        terminal.send('\x1b', 'Plan and checks')
+        assert target.read_text() == 'original local content'
+        terminal.send('\r', 'Resolve installation conflicts')
+        terminal.send('\x1b[B\r', 'Type yes, then Enter.')
+        terminal.send('yes\r', 'Press Enter to return')
+        assert target.read_bytes() == (Path(CLI).parent / 'codex/config.toml.example').read_bytes()
+        batches = sorted((Path(home) / '.local/state/agent-kit/backups').glob('*/manifest.json'))
+        assert NODE is not None
+        subprocess.run([NODE, CLI, 'restore', batches[-1].parent.name, '--yes'],
+                       env={**os.environ, 'HOME': home}, check=True, capture_output=True)
+        assert target.read_text() == 'original local content'
+    finally:
+        terminal.close()
+
     terminal = Terminal(home, 'install')
     try:
         terminal.screen('Enter Preview')
