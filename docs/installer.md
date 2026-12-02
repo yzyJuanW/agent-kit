@@ -2,7 +2,7 @@
 
 English | [中文](installer.zh-CN.md) · [Back to guide](guide.md)
 
-Supports macOS/Linux and Node.js 20+, with no npm dependencies. Only current-user global resources are managed. Pi, Codex, tmux, and Node.js themselves are not installed. Keep this repository in a stable location: skills, extensions, and AGENTS.md use absolute symlinks.
+Supports macOS/Linux and Node.js 20+, with no npm dependencies. Only current-user global resources are managed. Pi, Codex, tmux, and Node.js themselves are not installed. Skills, extensions, themes, and AGENTS.md are copied by default and do not depend on the repository location afterward. After selecting components, choose copy or symlink; use `--link` on the command line for symlinks, which require a stable repository location. Reinstall to update copies. Configuration merging, the Codex snippet, and third-party packages are unaffected. Switching modes still requires `--replace` for conflicts and creates backups first.
 
 Run from the repository root:
 
@@ -62,13 +62,13 @@ node install.mjs restore <batch-id>
 
 | ID | Action |
 |---|---|
-| `tmux` | Link to `~/.agents/skills/tmux`; check common Pi/Codex-specific directories for duplicate skills |
-| `tmux-pick`, `skill-mentions`, `codex-usage`, `desktop-notify` | Link into `~/.pi/agent/extensions/` |
-| `eva-themes` | Copy both themes into `~/.pi/agent/themes/`, without activation |
+| `tmux` | Copy the complete directory (or symlink) to `~/.agents/skills/tmux`; check common Pi/Codex-specific directories for duplicate skills |
+| `tmux-pick`, `skill-mentions`, `codex-usage`, `desktop-notify` | Copy (or symlink) into `~/.pi/agent/extensions/` |
+| `eva-themes` | Copy (or symlink) both themes into `~/.pi/agent/themes/`, without activation |
 | `eva-light` | Merge the `theme` setting; requires an existing theme or selecting `eva-themes` too |
 | `pi-ui` | Merge `hideThinkingBlock` and `showHardwareCursor` |
 | `pi-model` | Merge `defaultProvider` and `defaultModel`; account/model availability is not verified |
-| `agents-pi`, `agents-codex` | Link the respective user AGENTS.md to this repository, affecting all projects; no semantic merge |
+| `agents-pi`, `agents-codex` | Copy (or symlink) to the respective user AGENTS.md, affecting all projects; no semantic merge |
 | `codex-snippet` | Copy to `~/.codex/agent-kit-preferences.toml` for manual merging; leave `config.toml` untouched |
 | Third-party package names, e.g. `pi-memory`, `@ff-labs/pi-fff` | Run `pi install npm:<package-name>` |
 
@@ -86,14 +86,14 @@ Before actual changes, the installer creates:
 ~/.local/state/agent-kit/backups/<batch-id>/manifest.json
 ```
 
-The manifest contains both the operation journal and recovery data: original file bytes in base64 with POSIX permissions, symlink targets, or original absence. Only managed targets are read, not entire user directories. Directories use `0700`, manifests `0600`. **Base64 is not encryption**; backups can contain credentials and must not be committed or shared.
+The manifest contains both the operation journal and recovery data: original file bytes in base64 with POSIX permissions, symlink targets, or original absence. Skill directories recursively record content and directory permissions and are backed up, replaced, and restored as a whole; recovery checks the entire directory for later edits. Only managed targets are read, not entire user directories. Directories use `0700`, manifests `0600`. **Base64 is not encryption**; backups can contain credentials and must not be committed or shared.
 
 Each step records its original state before mutation and its result afterward. Backup failure prevents that step. Installation failure stops subsequent steps and prints a recovery command; there is no automatic rollback. Empty directories are retained. ACLs, extended attributes, timestamps, and hard-link relationships are not preserved; this is not a power-loss-safe transaction system.
 
 Recovery restores whole files, without reverse merging:
 
 - Current content matches the recorded installation result: restore normally.
-- Originally absent: remove the file or symlink created by installation.
+- Originally absent: remove the file, skill directory, or symlink created by installation.
 - Already restored: skip.
 - Modified afterward, or interrupted before completion was recorded: block by default. Inspect manually before using `restore <batch-id> --replace`.
 - Recovery creates another backup first, so even the state before a forced restore can be recovered.

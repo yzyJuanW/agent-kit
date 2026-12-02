@@ -19,6 +19,7 @@ NODE = shutil.which('node')
 
 class Terminal:
     def __init__(self, home, *args):
+        assert NODE is not None, 'Node.js is required for terminal tests'
         self.master, slave = pty.openpty()
         self.original_flags = termios.tcgetattr(slave)[3]
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 45, 140, 0, 0))
@@ -84,6 +85,7 @@ with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
         rows = screen.split('\x1b[H')[-1].splitlines()[2:-2]
         index = next(i for i, row in enumerate(rows) if 'Codex snippet' in row)
         terminal.send('\x1b[B' * index + ' ', '[✓] Codex snippet')
+        terminal.send('\r', 'Installation mode')
         terminal.send('\r', 'Plan and checks')
         terminal.send('\r', 'Type yes, then Enter.')
         terminal.send('\x1b', 'Plan and checks')

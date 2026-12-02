@@ -37,7 +37,7 @@ const defaults = JSON.parse(fs.readFileSync(path.join(repo, 'pi/settings.json'),
 const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
   ...['tmux-pick', 'skill-mentions', 'codex-usage', 'desktop-notify'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
-  { id: 'eva-themes', label: t('复制 Eva 主题（不启用）', 'Copy Eva themes (without activation)'), copies: ['eva-light', 'eva-dark'].map(n => [`pi/themes/${n}.json`, `.pi/agent/themes/${n}.json`]), needs: ['pi'] },
+  { id: 'eva-themes', label: t('安装 Eva 主题（不启用）', 'Install Eva themes (without activation)'), copies: ['eva-light', 'eva-dark'].map(n => [`pi/themes/${n}.json`, `.pi/agent/themes/${n}.json`]), needs: ['pi'] },
   { id: 'eva-light', label: t('启用 Eva 浅色主题（需安装主题）', 'Activate Eva Light (theme installation required)'), keys: ['theme'], needs: ['pi'] },
   { id: 'pi-ui', label: t('Pi 界面偏好', 'Pi interface preferences'), keys: ['hideThinkingBlock', 'showHardwareCursor'], needs: ['pi'] },
   { id: 'pi-model', label: t('Pi 默认模型及 Provider（请自行确认账号可用）', 'Pi default model and provider (verify account availability yourself)'), keys: ['defaultProvider', 'defaultModel'], needs: ['pi'] },
@@ -53,6 +53,7 @@ function snapshot(file) {
   const s = stat(file);
   if (!s) return { type: 'absent' };
   if (s.isSymbolicLink()) return { type: 'link', target: fs.readlinkSync(file) };
+  if (s.isDirectory()) return { type: 'directory', mode: s.mode & 0o777, entries: Object.fromEntries(fs.readdirSync(file).sort().map(name => [name, snapshot(path.join(file, name))])) };
   if (!s.isFile()) throw new Error(t(`不是普通文件或软链接：${file}`, `Not a regular file or symlink: ${file}`));
   return { type: 'file', data: fs.readFileSync(file).toString('base64'), mode: s.mode & 0o777 };
 }
@@ -82,7 +83,14 @@ function atomic(file, data, mode = 0o600) {
 function apply(file, state) {
   checkParents(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (state.type === 'file') atomic(file, Buffer.from(state.data, 'base64'), state.mode);
+  // Replace the directory as one journaled resource; never follow destination links.
+  if (stat(file)?.isDirectory()) fs.rmSync(file, { recursive: true });
+  if (state.type === 'directory') {
+    if (stat(file)) fs.unlinkSync(file);
+    fs.mkdirSync(file);
+    for (const [name, child] of Object.entries(state.entries)) apply(path.join(file, name), child);
+    fs.chmodSync(file, state.mode);
+  } else if (state.type === 'file') atomic(file, Buffer.from(state.data, 'base64'), state.mode);
   else {
     if (stat(file)) fs.unlinkSync(file);
     if (state.type === 'link') fs.symlinkSync(state.target, file);
@@ -111,11 +119,12 @@ function packageName(source) {
 function configured(settings, source) {
   return (settings.packages || []).some(p => packageName(typeof p === 'string' ? p : p.source) === packageName(source));
 }
-function plan(items) {
+function plan(items, link = false) {
   const actions = [], messages = [], errors = [];
   const add = (target, after, label, merge = false) => {
     checkParents(target);
     const before = snapshot(target);
+    if (before.type === 'directory' && target !== path.join(home, '.agents/skills/tmux')) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
     if (equal(before, after)) { messages.push(t(`一致，跳过：${label}`, `Unchanged, skipping: ${label}`)); return; }
     actions.push({ target, before, after, label, conflict: !merge && before.type !== 'absent' });
   };
@@ -126,12 +135,13 @@ function plan(items) {
       if (item.id === 'tmux') {
         for (const relative of ['.codex/skills/tmux', '.pi/agent/skills/tmux']) if (stat(path.join(home, relative))) throw new Error(t(`可能重复安装：~/${relative}，请先人工处理`, `Possible duplicate installation: ~/${relative}; resolve manually first`));
       }
-      for (const [src, dst] of item.links || []) {
-        fs.accessSync(path.join(repo, src));
-        add(path.join(home, dst), { type: 'link', target: path.join(repo, src) }, item.label);
-        messages.push(t(`${item.id}：软链接会跟随仓库更新，请勿移动仓库`, `${item.id}: symlinks track repository updates; do not move the repository`));
+      for (const [src, dst] of [...(item.links || []), ...(item.id === 'eva-themes' ? item.copies : [])]) {
+        const source = path.join(repo, src);
+        fs.accessSync(source);
+        add(path.join(home, dst), link ? { type: 'link', target: source } : snapshot(source), `${item.label} (${link ? t('软链接', 'symlink') : t('复制', 'copy')})`);
+        messages.push(link ? t(`${item.id}：软链接会跟随仓库更新，请勿移动仓库`, `${item.id}: symlinks track repository updates; do not move the repository`) : t(`${item.id}：复制后需重新安装以更新`, `${item.id}: reinstall to update copied resources`));
       }
-      for (const [src, dst] of item.copies || []) {
+      for (const [src, dst] of item.id === 'eva-themes' ? [] : item.copies || []) {
         const target = path.join(home, dst), before = snapshot(target);
         add(target, { type: 'file', data: fs.readFileSync(path.join(repo, src)).toString('base64'), mode: before.type === 'file' ? before.mode : 0o600 }, item.label);
       }
@@ -225,6 +235,17 @@ function execute(actions, kind) {
     } finally { console.log(t(`恢复：node install.mjs restore ${batch.id}\n新建的空目录不会删除；外部包不自动卸载。`, `Restore: node install.mjs restore ${batch.id}\nNew empty directories are retained; external packages are not automatically uninstalled.`)); }
   });
 }
+// Directory backups are recursive, but entry names must never escape their root.
+function validateDirectory(state) {
+  if (state.type !== 'directory') return;
+  if (!Number.isInteger(state.mode) || !state.entries || typeof state.entries !== 'object' || Array.isArray(state.entries)) throw new Error('Invalid directory backup');
+  for (const [name, child] of Object.entries(state.entries)) {
+    if (!name || name === '.' || name === '..' || name.includes('/') || !child || !['file', 'link', 'directory'].includes(child.type)) throw new Error('Invalid directory entry');
+    if (child.type === 'file' && (typeof child.data !== 'string' || !Number.isInteger(child.mode))) throw new Error('Invalid file backup');
+    if (child.type === 'link' && typeof child.target !== 'string') throw new Error('Invalid link backup');
+    validateDirectory(child);
+  }
+}
 function loadBatch(id) {
   if (!/^[a-zA-Z0-9-]+$/.test(id)) throw new Error(t('无效批次 ID', 'Invalid batch ID'));
   checkParents(path.join(backupRoot, id, 'manifest.json'));
@@ -235,7 +256,8 @@ function loadBatch(id) {
   const allowed = new Set([settingsPath, ...catalog.flatMap(i => [...(i.links || []), ...(i.copies || [])].map(([, dst]) => path.join(home, dst)))]);
   for (const e of b.entries) {
     if (!allowed.has(e.target)) throw new Error(t(`清单中有非管理目标：${e.target}`, `Manifest contains an unmanaged target: ${e.target}`));
-    for (const s of [e.before, e.after].filter(Boolean)) if (!['absent', 'file', 'link'].includes(s.type) || (s.type === 'file' && (typeof s.data !== 'string' || !Number.isInteger(s.mode))) || (s.type === 'link' && typeof s.target !== 'string')) throw new Error(t('无效备份状态', 'Invalid backup state'));
+    for (const s of [e.before, e.after].filter(Boolean)) if (!['absent', 'file', 'link', 'directory'].includes(s.type) || (s.type === 'file' && (typeof s.data !== 'string' || !Number.isInteger(s.mode))) || (s.type === 'link' && typeof s.target !== 'string')) throw new Error(t('无效备份状态', 'Invalid backup state'));
+    for (const state of [e.before, e.after].filter(Boolean)) validateDirectory(state);
     if (!e.before) throw new Error(t('缺少原始状态', 'Missing original state'));
   }
   return b;
@@ -261,6 +283,7 @@ function restorePlan(batch) {
 // Navigation never mutates files; only the final typed confirmation executes.
 async function interactive(start = 'home', flags = new Set()) {
   const root = componentTree(catalog, t);
+  const modeState = { cursor: flags.has('--link') ? 1 : 0 };
   const selection = { cursor: 0, selected: new Set(), collapsed: new Set() };
   const homeState = { cursor: 0 }, backupState = { cursor: 0 };
   const footer = t('↑↓ 移动/滚动 · Enter 继续 · Esc 返回', '↑↓ Move/scroll · Enter Continue · Esc Back');
@@ -304,7 +327,10 @@ async function interactive(start = 'home', flags = new Set()) {
         if (result === 'quit') return;
         if (result === 'back') { current = 'home'; continue; }
         if (!selection.selected.size) continue;
-        if (await preview(plan(catalog.filter(i => selection.selected.has(i.id))), 'install') === 'quit') return;
+        const mode = await view(t('安装方式', 'Installation mode'), [t('复制（默认，独立于仓库）', 'Copy (default, independent of repository)'), t('软链接（跟随仓库更新）', 'Symlink (tracks repository updates)')], modeState);
+        if (mode === 'quit') return;
+        if (mode === 'back') continue;
+        if (await preview(plan(catalog.filter(i => selection.selected.has(i.id)), modeState.cursor === 1), 'install') === 'quit') return;
       } else if (current === 'doctor') {
         if (await preview(plan(catalog), 'doctor') === 'quit') return;
         current = 'home';
@@ -333,6 +359,7 @@ async function ask(prompt) {
 }
 function usage() {
   console.log(t('Node.js >=20，macOS/Linux，用户级安装', 'Node.js >=20, macOS/Linux, user-level installation'));
+  console.log(t('本地资源默认复制；--link 改用软链接。', 'Local resources are copied by default; --link selects symlinks.'));
   console.log(`node install.mjs\nnode install.mjs menu [--dry-run] [--replace]\nnode install.mjs list\nnode install.mjs install [IDs...] [--dry-run] [--yes] [--replace]\nnode install.mjs doctor [IDs...]\nnode install.mjs backups\nnode install.mjs restore <batch-id> [--dry-run] [--yes] [--replace]`);
   console.log(t('--lang zh|en 可放在任意命令前后；默认跟随 LC_ALL、LC_MESSAGES、LANG，非中文环境使用英文。\n--replace 明确允许冲突替换，仍先备份；--yes 仅在显式指定组件或恢复批次时跳过最终确认，菜单始终要求确认。\n无参数进入主菜单；无组件参数的 install 使用树状多选，默认不选择任何项。', '--lang zh|en may appear before or after any command; defaults to LC_ALL, LC_MESSAGES, then LANG, using English for non-Chinese locales.\n--replace explicitly allows conflicting replacements, still with backups; --yes skips final confirmation only with explicit components or a restore batch; menus always require confirmation.\nNo arguments opens the main menu; install without component IDs uses tree multi-selection, with nothing selected by default.'));
 }
@@ -341,7 +368,7 @@ async function main() {
   if (!['darwin', 'linux'].includes(process.platform)) throw new Error(t('仅支持 macOS/Linux', 'Only macOS/Linux are supported'));
   const [command = process.stdin.isTTY && process.stdout.isTTY ? 'menu' : 'help', ...args] = options.args;
   const flags = new Set(args.filter(a => a.startsWith('--')));
-  for (const f of flags) if (!['--dry-run', '--yes', '--replace'].includes(f)) throw new Error(t(`未知参数 ${f}`, `Unknown option: ${f}`));
+  for (const f of flags) if (!['--dry-run', '--yes', '--replace', '--link'].includes(f)) throw new Error(t(`未知参数 ${f}`, `Unknown option: ${f}`));
   const ids = args.filter(a => !a.startsWith('--'));
   if (command === 'menu') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(t('交互菜单需要终端', 'Interactive menus require a TTY'));
@@ -369,7 +396,7 @@ async function main() {
       if (!item) throw new Error(t(`未知组件 ${id}；使用 list 查看`, `Unknown component: ${id}; use list to see available IDs`));
       return item;
     }) : catalog;
-    p = plan(items);
+    p = plan(items, flags.has('--link'));
   } else throw new Error(t(`未知命令 ${command}`, `Unknown command: ${command}`));
   show(p);
   if (p.errors.length) { process.exitCode = 1; return; }

@@ -43,13 +43,34 @@ if (process.env.FAIL_PACKAGE === process.argv[3]) process.exit(7);
 }
 try {
   {
+    const f = fixture();
+    const target = path.join(f.home, '.agents/skills/tmux');
+    f.run(['install', 'tmux', '--yes']);
+    assert.ok(fs.existsSync(path.join(target, 'SKILL.md')));
+    assert.deepEqual(fs.readdirSync(target).sort(), fs.readdirSync(new URL('../skills/tmux', import.meta.url)).sort());
+    const originalBatch = f.backups()[0];
+    fs.writeFileSync(path.join(target, 'local-note'), 'preserve me');
+    f.run(['restore', originalBatch, '--yes'], 1);
+    assert.equal(fs.readFileSync(path.join(target, 'local-note'), 'utf8'), 'preserve me');
+    fs.unlinkSync(path.join(target, 'local-note'));
+    f.run(['install', 'tmux', '--link', '--yes'], 1);
+    f.run(['install', 'tmux', '--link', '--replace', '--yes']);
+    assert.ok(fs.lstatSync(target).isSymbolicLink());
+    const batch = f.backups().at(-1);
+    f.run(['restore', batch, '--yes']);
+    assert.ok(fs.lstatSync(target).isDirectory());
+    f.run(['install', 'tmux', '--link', '--replace', '--yes']);
+    f.run(['install', 'tmux', '--replace', '--yes']);
+    assert.ok(fs.lstatSync(target).isDirectory());
+  }
+  {
     const catalog = [
       { id: 'tmux', label: 'tmux' },
       { id: 'desktop-notify', label: 'notify', links: [['pi/extensions/desktop-notify.ts', 'target']] },
       ...['eva-themes', 'eva-light', 'pi-ui', 'pi-model', 'agents-pi', 'agents-codex', 'codex-snippet'].map(id => ({ id, label: id })),
       { id: 'pi-memory', label: 'memory', source: 'npm:pi-memory' },
     ];
-    const root = componentTree(catalog, (zh, en) => en), selected = new Set(), collapsed = new Set();
+    const root = componentTree(catalog, (_zh, en) => en), selected = new Set(), collapsed = new Set();
     assert.deepEqual(leafIds(root).sort(), catalog.map(i => i.id).sort(), 'every component appears exactly once');
     toggle(root.children[0], selected);
     assert.deepEqual([...selected], ['tmux']);
@@ -71,7 +92,8 @@ try {
     assert.deepEqual(f.backups(), []);
     f.run(['install', 'desktop-notify', '--yes']);
     const target = path.join(f.home, '.pi/agent/extensions/desktop-notify.ts');
-    assert.equal(fs.readlinkSync(target), fileURLToPath(new URL('../pi/extensions/desktop-notify.ts', import.meta.url)));
+    assert.equal(fs.lstatSync(target).isSymbolicLink(), false);
+    assert.deepEqual(fs.readFileSync(target), fs.readFileSync(new URL('../pi/extensions/desktop-notify.ts', import.meta.url)));
     f.run(['install', 'desktop-notify', '--yes']);
     assert.equal(f.backups().length, 1);
     f.run(['restore', f.backups()[0], '--yes']);
@@ -84,7 +106,7 @@ try {
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
     f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);
     const id = f.backups()[0];
-    assert.equal(fs.lstatSync(path.join(f.home, '.agents/skills/tmux')).isSymbolicLink(), true);
+    assert.equal(fs.lstatSync(path.join(f.home, '.agents/skills/tmux')).isDirectory(), true);
     assert.equal(fs.existsSync(path.join(f.home, '.codex/config.toml')), false);
     f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);
     assert.equal(f.backups().length, 1, 'idempotence creates no backup');

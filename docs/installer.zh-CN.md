@@ -2,7 +2,7 @@
 
 [English](installer.md) | 中文 · [返回指南](guide.zh-CN.md)
 
-支持 macOS/Linux、Node.js 20+，无 npm 依赖，只修改当前用户的全局资源。不会安装 Pi、Codex、tmux 或 Node.js 本身。请保持仓库位置稳定：Skills、扩展和 AGENTS.md 使用绝对软链接。
+支持 macOS/Linux、Node.js 20+，无 npm 依赖，只修改当前用户的全局资源。不会安装 Pi、Codex、tmux 或 Node.js 本身。Skills、扩展、主题和 AGENTS.md 默认复制，安装后不依赖仓库位置。选择组件后可选择复制或软链接；命令行用 `--link` 启用软链接，此时须保持仓库位置稳定。复制资源需重新安装以更新；配置合并、Codex 片段及第三方包不受此选项影响。切换方式遇到冲突仍需 `--replace`，并先备份。
 
 从仓库根目录运行：
 
@@ -62,13 +62,13 @@ node install.mjs restore <批次ID>
 
 | ID | 行为 |
 |---|---|
-| `tmux` | 链接到 `~/.agents/skills/tmux`，检查常见 Pi/Codex 专属目录的同名 Skill |
-| `tmux-pick`、`skill-mentions`、`codex-usage`、`desktop-notify` | 链接到 `~/.pi/agent/extensions/` |
-| `eva-themes` | 复制两个主题到 `~/.pi/agent/themes/`，不启用 |
+| `tmux` | 复制完整目录（或软链接）到 `~/.agents/skills/tmux`，检查常见 Pi/Codex 专属目录的同名 Skill |
+| `tmux-pick`、`skill-mentions`、`codex-usage`、`desktop-notify` | 复制（或软链接）到 `~/.pi/agent/extensions/` |
+| `eva-themes` | 复制（或软链接）两个主题到 `~/.pi/agent/themes/`，不启用 |
 | `eva-light` | 合并 `theme` 设置，要求主题已存在或同时选择 `eva-themes` |
 | `pi-ui` | 合并 `hideThinkingBlock`、`showHardwareCursor` |
 | `pi-model` | 合并 `defaultProvider`、`defaultModel`，不会验证账号/模型可用性 |
-| `agents-pi`、`agents-codex` | 将对应用户级 AGENTS.md 链接到仓库，影响所有项目；不做语义合并 |
+| `agents-pi`、`agents-codex` | 复制（或软链接）到对应用户级 AGENTS.md，影响所有项目；不做语义合并 |
 | `codex-snippet` | 复制到 `~/.codex/agent-kit-preferences.toml`，需人工合并，不修改 `config.toml` |
 | 第三方包名称，例如 `pi-memory`、`@ff-labs/pi-fff` | 执行 `pi install npm:<包名称>` |
 
@@ -86,14 +86,14 @@ Pi 偏好和第三方包清单唯一来源是 `pi/settings.json`。使用 `list`
 ~/.local/state/agent-kit/backups/<批次ID>/manifest.json
 ```
 
-清单同时保存操作记录和恢复数据：普通文件的原始字节（base64）与 POSIX 权限、软链接指向、原先不存在的状态。只读取本次管理的文件，不复制整个用户目录。目录权限为 `0700`，清单为 `0600`；**base64 不是加密**，配置可能含密钥，不要提交或分享备份。
+清单同时保存操作记录和恢复数据：普通文件的原始字节（base64）与 POSIX 权限、软链接指向、原先不存在的状态。Skill 目录递归记录内容和目录权限，作为整体备份、替换和恢复；恢复时会检查整个目录的后续修改。只读取本次管理的文件，不复制整个用户目录。目录权限为 `0700`，清单为 `0600`；**base64 不是加密**，配置可能含密钥，不要提交或分享备份。
 
 每一步先保存原始状态，再修改，最后记录结果；备份失败不执行该步。安装失败停止后续步骤并显示恢复命令，不自动回滚。空目录不会清理；不保留 ACL、扩展属性、时间戳或硬链接关系，不提供断电级事务保证。
 
 恢复采用整文件恢复，不做反向合并：
 
 - 文件仍与安装后的记录一致：正常恢复。
-- 原本不存在：删除此次创建的文件或链接。
+- 原本不存在：删除此次创建的文件、Skill 目录或链接。
 - 已经恢复：跳过。
 - 安装后被修改，或进程中断导致缺少完成记录：默认阻断。人工检查后可用 `restore <批次ID> --replace`。
 - 恢复本身也会先创建新备份，因此强制恢复前的当前内容仍可找回。

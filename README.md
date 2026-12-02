@@ -4,7 +4,7 @@ English | [中文](README.zh-CN.md)
 
 My personal agent kit: shared instructions, sanitized settings, skills, Pi extensions, and themes for use across projects with tools such as Pi and Codex. These are tuned to my workflow; adjust environment-specific settings before reusing them.
 
-See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs` for the [interactive installer](docs/installer.md) main menu: install through a selection tree, check the environment, or browse backups and restore, with conflict checks and backups before installation (macOS/Linux, Node.js 20+). The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
+See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs` for the [interactive installer](docs/installer.md) main menu: install through a selection tree, check the environment, or browse backups and restore, with conflict checks and backups before installation (macOS/Linux, Node.js 20+). Local skills, extensions, themes, and AGENTS.md are copied by default; choose symlinks in the menu or with `--link`. The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
 
 ## Configuration
 

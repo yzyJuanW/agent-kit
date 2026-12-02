@@ -4,7 +4,7 @@
 
 个人 Agent 配置集：供 Pi、Codex 等工具跨项目使用的通用规范、脱敏配置、Skills、Pi 扩展和主题。内容按个人工作流维护，复用前请调整环境相关设置。
 
-安装、同步和具体操作见[安装与使用指南](docs/guide.zh-CN.md)。可运行 `node install.mjs` 打开[交互式安装器](docs/installer.zh-CN.md)主菜单，使用树状多选安装组件、检查环境或查看备份与恢复；安装前检测冲突并备份（macOS/Linux，Node.js 20+）。同一入口支持中英文，使用 `--lang zh` 或 `--lang en` 指定语言，默认跟随系统 locale。仅在明确执行安装时修改用户级资源，不复制整个 Agent 用户目录或上游插件仓库。
+安装、同步和具体操作见[安装与使用指南](docs/guide.zh-CN.md)。可运行 `node install.mjs` 打开[交互式安装器](docs/installer.zh-CN.md)主菜单，使用树状多选安装组件、检查环境或查看备份与恢复；安装前检测冲突并备份（macOS/Linux，Node.js 20+）。本地 Skills、扩展、主题和 AGENTS.md 默认复制；可在菜单选择软链接，或使用 `--link`。同一入口支持中英文，使用 `--lang zh` 或 `--lang en` 指定语言，默认跟随系统 locale。仅在明确执行安装时修改用户级资源，不复制整个 Agent 用户目录或上游插件仓库。
 
 ## 配置
 
