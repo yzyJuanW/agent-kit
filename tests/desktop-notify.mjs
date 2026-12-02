@@ -64,6 +64,25 @@ try {
   await commands["notify-test"]("", ctx);
   assert.equal(calls.length, count);
   assert.match(warnings.at(-1).text, /macOS and Linux only/);
+  setPlatform("linux");
+  failure = undefined;
+  result = { code: 0, killed: false, stderr: "" };
+  const message = (role, content) => events.message_end({ message: { role, content } }, ctx);
+  message("user", "修复通知插件");
+  start();
+  message("assistant", [{ type: "text", text: "完成。\n> RECAP: 已**修复** [通知](https://example.com)。\n> 测试通过。" }]);
+  now += 11_000; await settle();
+  assert.equal(calls.at(-1)[1].at(-1), "已修复 通知。 测试通过。");
+  message("user", "检查安装配置"); start();
+  message("assistant", [{ type: "text", text: "没有摘要。" }]);
+  now += 11_000; await settle();
+  assert.equal(calls.at(-1)[1].at(-1), "本轮已结束：检查安装配置");
+  message("user", "长".repeat(200)); start();
+  now += 11_000; await settle();
+  assert.equal(Array.from(calls.at(-1)[1].at(-1)).length, 160);
+  assert.ok(calls.at(-1)[1].at(-1).endsWith("…"));
+  start(); now += 11_000; await settle();
+  assert.equal(calls.at(-1)[1].at(-1), "本轮已结束，请查看结果。", "previous summaries are cleared");
   console.log("desktop-notify checks passed");
 } finally {
   Date.now = realNow;

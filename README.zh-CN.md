@@ -28,7 +28,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [skill-mentions.ts](pi/extensions/skill-mentions.ts)：在输入中补全 `$skill`，并通过 Pi 原生 Skill 展开加载，每条消息支持一个 Skill。
 - [codex-usage.ts](pi/extensions/codex-usage.ts)：使用 `openai-codex` 时，在状态栏显示 5 小时和每周剩余额度及重置时间。`/codex-usage-hide` 暂时隐藏并暂停自动查询；`/codex-usage-refresh` 立即刷新并恢复显示。隐藏状态不持久化，重载或切换会话后恢复默认显示。
 
-- [desktop-notify.ts](pi/extensions/desktop-notify.ts)：本机 macOS/Linux 无声桌面通知；交互式运行超过 10 秒并完全结束后提醒，手动取消不提醒。用 `/notify-test` 测试通知；[安装与要求](docs/guide.zh-CN.md#桌面完成通知)。
+- [desktop-notify.ts](pi/extensions/desktop-notify.ts)：本机 macOS/Linux 无声桌面通知；交互式运行超过 10 秒并完全结束后提醒，手动取消不提醒。正文优先显示最后回复的 `RECAP`，否则显示本轮请求，最多 160 字；这些内容可能出现在锁屏上。用 `/notify-test` 测试通知；[安装与要求](docs/guide.zh-CN.md#桌面完成通知)。
 
 ## 主题
 
