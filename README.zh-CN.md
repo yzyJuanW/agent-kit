@@ -36,12 +36,14 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## 主题
 
-主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，采用 Eva Theme 配色，并非完整移植。
+主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，按 [Eva Theme](https://github.com/fisheva/Eva-Theme) 的语法配色适配，并调整文字对比度，并非完整移植。颜色映射、终端背景要求和许可见[来源与适配](pi/themes/UPSTREAM.md)。
 
 - [eva-light.json](pi/themes/eva-light.json)：浅色主题，默认使用。
 - [eva-dark.json](pi/themes/eva-dark.json)：深色主题。
 
 ## 验证
+
+- `node tests/themes.mjs`：使用已安装 Pi 验证主题格式、颜色解析、文字对比度及思考等级边框；需要全局安装 Pi，或设置 `PI_PACKAGE_ROOT`。
 
 - `node tests/network-check.mjs`：验证放行、拦截、重试、跳过、输入保留，以及本地 HTTP 探测和超时；不调用外部服务，需要支持 TypeScript 类型擦除的 Node.js。
 

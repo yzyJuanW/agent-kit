@@ -36,12 +36,14 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 ## Themes
 
-Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base with Eva Theme colors, rather than being full ports.
+Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.com/fisheva/Eva-Theme)'s syntax palette on top of Pi's built-in themes, with text contrast adjustments, rather than being full ports. See [provenance and adaptation](pi/themes/UPSTREAM.md) for color mappings, terminal background requirements, and licensing.
 
 - [eva-light.json](pi/themes/eva-light.json): light theme, used by default.
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/themes.mjs`: use the installed Pi to validate theme structure, color resolution, text contrast, and thinking-level borders; requires globally installed Pi or `PI_PACKAGE_ROOT`.
 
 - `node tests/network-check.mjs`: check allowing, blocking, retrying, bypassing, input preservation, and local HTTP probing/timeouts; no external services, requires Node.js with TypeScript stripping support.
 
