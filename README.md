@@ -30,6 +30,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [desktop-notify.ts](pi/extensions/desktop-notify.ts): silent local macOS/Linux desktop notifications after interactive runs longer than 10 seconds fully settle; cancelled runs stay silent. The body uses the last reply's `RECAP`, falling back to the current request, capped at 160 characters; this content may appear on the lock screen. Use `/notify-test` to test delivery; see [setup and requirements](docs/guide.md#desktop-completion-notifications).
 
+- [sudo-terminal.ts](pi/extensions/sudo-terminal.ts): provides `sudo_terminal` to run local sudo commands in an interactive terminal after human approval. Passwords go directly to sudo, never through chat. Output is visible only in the terminal; the model receives exit status only. Remote SSH sudo is not supported.
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They use Pi's built-in themes as a base with Eva Theme colors, rather than being full ports.
