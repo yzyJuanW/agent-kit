@@ -50,6 +50,28 @@ class Terminal:
         os.write(self.master, keys.encode())
         return self.screen(expected)
 
+    def finish(self):
+        os.write(self.master, b'\r')
+        # Drain the PTY so terminal shutdown can flush output before process exit.
+        output = b''
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if select.select([self.master], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(self.master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+                if not chunk:
+                    break
+                output += chunk
+            elif self.process.poll() is not None:
+                break
+        assert self.process.wait(timeout=5) == 0
+        assert b'\x1b[2J' not in output, 'exit must not clear execution logs'
+        assert termios.tcgetattr(self.master)[3] == self.original_flags
+
     def close(self):
         if self.process.poll() is None:
             self.process.terminate()
@@ -91,11 +113,17 @@ with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
         terminal.send('\x1b', 'Plan and checks')
         assert not (Path(home) / '.codex').exists(), 'returning from confirmation is read-only'
         terminal.send('\r', 'Type yes, then Enter.')
-        terminal.send('yes\r', 'Press Enter to return')
+        terminal.send('yes\r', 'Press Enter to exit')
         target = Path(home) / '.codex/agent-kit-preferences.toml'
         assert target.is_file()
-        terminal.send('\r', 'Enter Preview')
-        terminal.send('\x1b', 'Backups and restore')
+        terminal.finish()
+    finally:
+        terminal.close()
+
+    # Reopen the menu for recovery; successful installation exits instead of redrawing.
+    terminal = Terminal(home)
+    try:
+        terminal.screen('Backups and restore')
         terminal.send('\x1b[B\x1b[B\r', 'install  done  1')
         terminal.send('\r', 'Whole-file restore')
         terminal.send('\r', 'Type yes, then Enter.')
@@ -127,7 +155,8 @@ with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
         assert target.read_text() == 'original local content'
         terminal.send('\r', 'Resolve installation conflicts')
         terminal.send('\x1b[B\r', 'Type yes, then Enter.')
-        terminal.send('yes\r', 'Press Enter to return')
+        terminal.send('yes\r', 'Press Enter to exit')
+        terminal.finish()
         assert target.read_bytes() == (Path(CLI).parent / 'codex/config.toml.example').read_bytes()
         batches = sorted((Path(home) / '.local/state/agent-kit/backups').glob('*/manifest.json'))
         assert NODE is not None

@@ -321,16 +321,20 @@ async function interactive(start = 'home', flags = new Set()) {
       if (approval === 'quit') return 'quit';
       if (approval !== 'yes') continue;
       clearScreen();
+      let exitAfterExecution = false;
       try {
         execute(p.actions, kind);
+        exitAfterExecution = kind === 'install';
         console.log(t('请重启 Agent 或 /reload，并验证资源加载。Codex 片段需人工合并。', 'Restart the agent or /reload and verify resource loading. Merge the Codex snippet manually.'));
       } catch (error) {
         console.error(`${t('错误', 'Error')}: ${error.message}`);
       }
       // Do not redraw here: retain execution output and recovery commands until
       // the user acknowledges them. Raw menu input is not active during execute.
-      await ask(t('按 Enter 返回（执行日志请先保存）：', 'Press Enter to return (save execution logs first): '));
-      return 'back';
+      await ask(exitAfterExecution
+        ? t('按 Enter 退出：', 'Press Enter to exit: ')
+        : t('按 Enter 返回（执行日志请先保存）：', 'Press Enter to return (save execution logs first): '));
+      return exitAfterExecution ? 'quit' : 'back';
     }
   };
   let current = start;
