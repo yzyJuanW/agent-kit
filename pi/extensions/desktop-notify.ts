@@ -21,7 +21,8 @@ export default function (pi: ExtensionAPI) {
       args = ["-e", APPLESCRIPT, "--", title, body];
     } else if (process.platform === "linux") {
       command = "notify-send";
-      args = ["--app-name=Pi", "--hint=boolean:suppress-sound:true", "--", title, body];
+      // notify-send accepts byte (not boolean) for the suppress-sound hint.
+      args = ["--app-name=Pi", "--hint=byte:suppress-sound:1", "--", title, body];
     } else {
       ctx.ui.notify("Desktop notifications support macOS and Linux only.", "warning");
       return;

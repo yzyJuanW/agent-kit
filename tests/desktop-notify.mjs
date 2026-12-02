@@ -28,7 +28,7 @@ try {
   assert.equal(calls.length, 0, "no start or short runs do not notify");
   start(); now += 6_000; start(); now += 5_000; await settle();
   assert.equal(calls.length, 1, "retries share the first start time");
-  assert.deepEqual(calls[0], ["notify-send", ["--app-name=Pi", "--hint=boolean:suppress-sound:true", "--", 'Pi · 项目 "quoted" $(touch nope)', "本轮已结束，请查看结果。"], { timeout: 5000 }]);
+  assert.deepEqual(calls[0], ["notify-send", ["--app-name=Pi", "--hint=byte:suppress-sound:1", "--", 'Pi · 项目 "quoted" $(touch nope)', "本轮已结束，请查看结果。"], { timeout: 5000 }]);
   await settle();
   start(); now += 20_000; await settle(true);
   start(); now += 20_000; events.session_shutdown(); await settle();
