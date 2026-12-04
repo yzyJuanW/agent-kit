@@ -28,7 +28,7 @@ export default function (pi: ExtensionAPI) {
       let failure: string | undefined;
       ctx.ui.setStatus("network-check", "正在检查连接…");
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
+      const timer = setTimeout(() => controller.abort(), 5000);
       try {
         const url = new URL(ctx.model.baseUrl);
         if (!["https:", "http:"].includes(url.protocol)) {
@@ -46,7 +46,7 @@ export default function (pi: ExtensionAPI) {
         const cause = error instanceof Error ? error.cause : undefined;
         const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : undefined;
         failure = controller.signal.aborted
-          ? "连接检测超时（2 秒），不一定是断网。本次尚未发送。"
+          ? "连接检测超时（5 秒），不一定是断网。本次尚未发送。"
           : `连接检测未通过${code && /^[A-Z0-9_]+$/.test(code) ? `（${code}）` : ""}，请检查网络或代理。本次尚未发送。`;
       } finally {
         clearTimeout(timer);

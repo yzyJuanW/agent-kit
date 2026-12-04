@@ -102,9 +102,9 @@ try {
     choices = [2];
     const start = Date.now();
     assert.equal((await input()).action, "handled");
-    assert.match(dialogs.at(-1), /超时/);
-    assert.ok(Date.now() - start >= 1900);
-    assert.ok(Date.now() - start < 4000);
+    assert.match(dialogs.at(-1), /超时（5 秒）/);
+    assert.ok(Date.now() - start >= 4900);
+    assert.ok(Date.now() - start < 7000);
     assert.equal(status, undefined);
   } finally {
     server.closeAllConnections();
