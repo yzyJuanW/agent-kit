@@ -177,19 +177,22 @@ const final = new AssistantMessageComponent(assistant({ type: "text", text: "最
 assert.match(final.render(80).join("\n"), /最终回答/);
 
 // Restore a different branch; renderer callbacks must resolve the new groups, not stale objects.
-branch = [{ type: "message", message: assistant(thought("**新的分支**\n\n- 验证列表\n\n`sample()`")) }];
+branch = [{ type: "message", message: assistant(thought("**新的分支**\n\n- 验证列表\n\n`sample()`\n\n### 深层标题\n\n```python\n# 保留代码注释\nprint('snippet')\n```")) }];
 events.session_tree({}, ctx);
 assert.deepEqual(rows[0].render(160), []);
 const expandedThought = widget(ui, realTheme).render(160).join("\n");
 assert.match(expandedThought, /新的分支/);
-assert.doesNotMatch(stripVTControlCharacters(expandedThought), /\*\*|`/, "expanded thinking must render Markdown rather than its markers");
+assert.doesNotMatch(stripVTControlCharacters(expandedThought), /\*\*|`sample\(\)`/, "expanded thinking must render Markdown rather than its markers");
 assert.match(expandedThought, /\u001b\[1m/, "strong text must actually be styled bold");
 assert.match(expandedThought, /验证列表/);
 assert.match(expandedThought, /sample\(\)/);
 await commands.process("fold", ctx);
 let pureWidget = widget(ui, realTheme);
 const foldedThought = stripVTControlCharacters(pureWidget.render(160).join("\n"));
-assert.doesNotMatch(foldedThought, /\*\*|`/, "collapsed previews must be clean plain text");
+assert.doesNotMatch(foldedThought, /\*\*|`|###/, "collapsed previews must omit completed code fences and heading markers too");
+assert.match(foldedThought, /深层标题/);
+assert.match(foldedThought, /# 保留代码注释/, "preview cleanup must not strip hashes inside code");
+assert.match(foldedThought, /print\('snippet'\)/);
 assert.equal(pureWidget.handleMouse({ type: "click", button: "left", x: 0, y: 0, width: 160, height: 2 })?.handled, true);
 pureWidget = widget(ui, realTheme);
 assert.match(pureWidget.render(160).join("\n"), /▾ 过程/);

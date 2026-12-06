@@ -88,7 +88,14 @@ export function groupLines(group: Group, mode: Mode, limit: number, expanded: bo
 	if (mode === "answers") return [truncateToWidth(header, width)];
 	// Reuse Pi's Markdown parser/theme, including strong text, lists and code. Render
 	// each thought separately so adjacent blocks cannot concatenate Markdown markers.
-	const thinkingLines = (text: string) => new Markdown(text, 0, 0, getMarkdownTheme()).render(width);
+	const thinkingLines = (text: string, plain = false) => new Markdown(text, 0, 0, plain ? {
+		...getMarkdownTheme(),
+		// Native Markdown deliberately draws fences and deep-heading prefixes. Hide
+		// those semantic decorations for previews, not literal hashes in code/text.
+		heading: (value) => stripVTControlCharacters(value).replace(/^#{3,6} $/, ""),
+		codeBlockBorder: () => "",
+		highlightCode: undefined,
+	} : getMarkdownTheme()).render(width);
 	if (open) {
 		const detail = group.items.flatMap((item) => item.type === "thinking"
 			? [truncateToWidth("思考", width), ...thinkingLines(item.text)]
@@ -98,7 +105,7 @@ export function groupLines(group: Group, mode: Mode, limit: number, expanded: bo
 	}
 	if (limit === 1) return [truncateToWidth(header, width)];
 	const activity = group.items.slice(-(limit - 1)).map((item) => item.type === "thinking"
-		? `思考：${thinkingLines(item.text).map(stripVTControlCharacters).join(" ").replace(/\s+/g, " ").trim()}`
+		? `思考：${thinkingLines(item.text, true).map(stripVTControlCharacters).join(" ").replace(/\s+/g, " ").trim()}`
 		: `${item.error ? "✗" : item.done ? "✓" : "…"} ${item.name} ${JSON.stringify(item.args)}`);
 	return [header, ...activity].map((line) => truncateToWidth(line, width));
 }

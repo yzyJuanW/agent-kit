@@ -36,7 +36,7 @@ pi -e ./pi/extensions/process-fold.ts
 
 原因：pi-open-tui 的预览会恢复／替换原生 `Thinking...` 标签，而本插件隐藏原生思考正文，两个功能同时开启会出现重复占位符或点击后空白。Pi 1.8.0 中，全局目录自动发现的本插件先于包渲染器加载；已验证这种安装方式与 pi-open-tui 0.4.9 的紧凑工具视图共用，不必关闭其工具视图。自定义加载顺序或其他接管思考标签／工具渲染的插件仍需单独验证。
 
-折叠思考预览通过 Pi 原生 Markdown 解析后去除 ANSI 样式，得到纯文本；展开思考保留原生 Markdown 的加粗、列表和代码样式。不同思考块分别渲染，不拼接 Markdown 标记。未闭合或非法 Markdown 遵循原生解析结果，流式过程中仍可能短暂看到字面标记。工具参数和结果保持文本形式。
+折叠思考预览通过 Pi 原生 Markdown 解析，隐藏其代码围栏和深层标题前缀，再去除 ANSI 样式，得到纯文本；代码中的字面 `#` 等内容仍保留。展开思考保留原生 Markdown 的加粗、列表和代码样式。不同思考块分别渲染，不拼接 Markdown 标记。未闭合或非法 Markdown 遵循原生解析结果，流式过程中仍可能短暂看到字面标记。工具参数和结果保持文本形式。
 
 ### 已知限制
 
@@ -63,7 +63,7 @@ Run `/process` without arguments to open a native Pi-style settings menu for dis
 
 When using pi-open-tui, set `thinkingPeek.lines` to `0` in the active agent directory's `open-tui.json`, preserving the rest of that file, then `/reload`. No Pi or third-party source changes are needed. Its thinking preview otherwise restores/replaces native labels while this plugin hides native thinking, producing duplicate placeholders or blank expansion. Pi 1.8.0 loads the auto-discovered global extension before package renderers; this setup is tested with pi-open-tui 0.4.9's compact tool view still enabled. Other loading orders/rendering plugins need separate verification.
 
-Folded thinking uses Pi's Markdown parser with ANSI styles removed for a plain preview. Expanded thinking retains bold, lists and code. Each thought block renders separately, avoiding concatenated Markdown delimiters. Unfinished/invalid Markdown follows Pi's native parsing and may briefly expose literal markers during streaming. Tool arguments/results remain text.
+Folded thinking uses Pi's Markdown parser with code-fence decorations, deep-heading prefixes and ANSI styles removed for a plain preview; literal hashes inside code remain intact. Expanded thinking retains bold, lists and code. Each thought block renders separately, avoiding concatenated Markdown delimiters. Unfinished/invalid Markdown follows Pi's native parsing and may briefly expose literal markers during streaming. Tool arguments/results remain text.
 
 Limitations: groups use their first tool as an anchor. The latest tool-less thinking group uses an editor widget; earlier tool-less groups have no expansion view in this prototype. Seamless native thinking removal requires `hideThinkingBlock: true`; otherwise empty separators may remain. Pi independently draws inline images, so these may still appear. Expanded groups show Markdown thinking and text/arguments, replacing rich tool cards, specialized diffs and tool-renderer interactions. Counts include top-level tools only, not nested codemode calls. Very large histories/outputs and all combinations with other display extensions are not fully verified.
 
