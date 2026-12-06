@@ -34,6 +34,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [network-check.ts](pi/extensions/network-check.ts): check the current model endpoint before each interactive submission. On a connection error or 2-second timeout, retry, bypass once, or cancel and restore input; never automatically resend. Covers all providers without checking authentication or service health; see [setup and limitations](docs/guide.md#pre-send-network-check).
 
+- [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Load manually for now; not listed in the installer. See [usage and limitations](docs/process-fold.md).
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.com/fisheva/Eva-Theme)'s syntax palette on top of Pi's built-in themes, with text contrast adjustments, rather than being full ports. See [provenance and adaptation](pi/themes/UPSTREAM.md) for color mappings, terminal background requirements, and licensing.
@@ -42,6 +44,8 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/process-fold.mjs` and `python3 tests/process-fold-pty.py`: test experimental process folding with real Pi components, both terminal modes, and live calls through a local SSE stub; no external model access. Requires local Pi, Node.js, Python 3 and tmux.
 
 - `node tests/themes.mjs`: use the installed Pi to validate theme structure, color resolution, text contrast, and thinking-level borders; requires globally installed Pi or `PI_PACKAGE_ROOT`.
 
