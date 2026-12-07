@@ -36,7 +36,7 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [cjk-bold-compat](pi/extensions/cjk-bold-compat): repair CJK bold display for `**标题：**正文` in pi-better-render, transforming only the assistant display copy without changing original messages or model context. Run `node install.mjs install cjk-bold-compat`, then `/reload`. Requires Pi's `registerMarkdownTransformer` API; see the extension README (Chinese) for scope and limitations.
 
-- [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Load manually for now; not listed in the installer. See [usage and limitations](docs/process-fold.md).
+- [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Install with `node install.mjs install process-fold`, then `/reload`. See [usage and limitations](docs/process-fold.md).
 
 ## Themes
 

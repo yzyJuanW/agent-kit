@@ -86,7 +86,7 @@ try {
     assert.equal(selected.has('agents-codex'), false, 'group selection stays inside its subtree');
     assert.equal(selected.has('pi-memory'), true);
   }
-  for (const extension of ['desktop-notify', 'network-check', 'cjk-bold-compat']) {
+  for (const extension of ['desktop-notify', 'network-check', 'cjk-bold-compat', 'process-fold']) {
     const f = fixture();
     f.run(['install', extension, '--dry-run']);
     assert.deepEqual(f.backups(), []);

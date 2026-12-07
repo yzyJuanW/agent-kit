@@ -36,7 +36,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [cjk-bold-compat](pi/extensions/cjk-bold-compat)：修复 pi-better-render 中 `**标题：**正文` 的中文加粗显示，仅处理助手正文的显示副本，不改原始消息或模型上下文。运行 `node install.mjs install cjk-bold-compat` 后 `/reload`；需要 Pi 的 `registerMarkdownTransformer` 接口，范围与限制见插件说明。
 
-- [process-fold.ts](pi/extensions/process-fold.ts)（实验）：将连续思考与顶层工具调用折叠为默认三行的过程组，`/process` 打开原生风格设置菜单，选择模式与折叠行数；全屏点击组标题展开／收起，展开思考支持 Markdown，也保留展开和仅回答快捷命令。与 pi-open-tui 共用时需关闭它的思考预览。模式与行数自动保存为全局偏好，重载和新开的 Pi 会沿用。先手动加载，不在安装器菜单中；[试用与限制](docs/process-fold.md)。
+- [process-fold.ts](pi/extensions/process-fold.ts)（实验）：将连续思考与顶层工具调用折叠为默认三行的过程组，`/process` 打开原生风格设置菜单，选择模式与折叠行数；全屏点击组标题展开／收起，展开思考支持 Markdown，也保留展开和仅回答快捷命令。与 pi-open-tui 共用时需关闭它的思考预览。模式与行数自动保存为全局偏好，重载和新开的 Pi 会沿用。运行 `node install.mjs install process-fold` 安装后 `/reload`；[试用与限制](docs/process-fold.md)。
 
 ## 主题
 

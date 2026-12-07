@@ -2,14 +2,20 @@
 
 ## 中文
 
-纯 Pi 扩展，使用公开显示接口，不修改 Pi 核心、工具执行、模型上下文或会话消息。已在本机 Pi 1.8.0 上实验验证；暂未加入安装器，先显式加载试用：
+纯 Pi 扩展，使用公开显示接口，不修改 Pi 核心、工具执行、模型上下文或会话消息。已在本机 Pi 1.8.0 上实验验证；可通过安装器菜单选择 `process-fold`，或运行：
+
+```bash
+node install.mjs install process-fold
+```
+
+安装后执行 `/reload`。也可以先显式加载试用：
 
 ```bash
 # 在仓库根目录启动；仅加载不写配置，修改模式/行数时保存插件全局偏好。
 pi -e ./pi/extensions/process-fold.ts
 ```
 
-如果试用满意，可将单个 `process-fold.ts` 复制到 `~/.pi/agent/extensions/`，再执行 `/reload`。不要同时通过全局目录和 `-e` 重复加载。
+试用满意后可通过上述安装命令持久安装。不要同时通过全局目录和 `-e` 重复加载。安装器不会自动修改 pi-open-tui 的配置，共用前请按下文关闭其思考预览。
 
 - `/process`：打开 Pi 原生风格的设置菜单，选择显示模式和折叠行数。上下键选择项目，Enter/空格切换值，即时生效，Esc 关闭（不撤销已生效的选择）；菜单提供常用行数，也保留通过命令设置的当前自定义值。
 - `/process fold`：默认折叠模式，每组最多 3 行内容（包含标题；Pi 另外保留组前空行）。
@@ -57,7 +63,7 @@ python3 tests/process-fold-pty.py
 
 ## English
 
-Experimental, public-API-only Pi extension, tested locally with Pi 1.8.0. It changes rendering, not tools, model context, session messages, or Pi's native settings.json. Plugin display preferences are saved separately. It is not in the installer yet. From the repository root, run `pi -e ./pi/extensions/process-fold.ts`; exit to stop using it. For persistent installation, copy the single file into `~/.pi/agent/extensions/` and `/reload`, without also loading it with `-e`.
+Experimental, public-API-only Pi extension, tested locally with Pi 1.8.0. It changes rendering, not tools, model context, session messages, or Pi's native settings.json. Plugin display preferences are saved separately. Select `process-fold` in the installer or run `node install.mjs install process-fold`, then `/reload`. For a temporary trial from the repository root, run `pi -e ./pi/extensions/process-fold.ts`; exit to stop using it. Do not load it with `-e` while also installed globally. The installer does not change pi-open-tui settings; disable its thinking preview as described below before using both.
 
 Run `/process` without arguments to open a native Pi-style settings menu for display mode and folded line count. Use up/down to select, Enter/Space to cycle values, and Escape to close. Changes apply immediately; Escape does not undo them. The line menu includes common presets and the current custom value. Shortcut commands remain available: `/process fold` (default, three content lines plus Pi's blank separator), `/process lines N` (positive physical line limit), `/process answers` (ordinary prose plus one-line tool failure warnings), `/process full` (thinking, arguments, text results), and `/process toggle [group number]`. Mode and line count automatically persist in process-fold.json under the active agent directory (normally ~/.pi/agent), and survive reloads, session replacement and new Pi processes. Different projects using the same agent directory share preferences; --agent-dir profiles are isolated. No file is written until a mode/line change. Per-group expansion stays temporary. Already-running instances need reload/restart; the last saved pair of settings wins. Invalid/unreadable files warn and use defaults; failed saves report the path and apply only in the current session. Saves use a temporary file plus atomic rename. In fullscreen, click a persistent group header to expand/collapse the entire group, including while tools are running. Body clicks do not toggle; drags and wheels remain available to Pi. Regular mode uses `/process toggle [number]` because the terminal owns mouse input. Full mode starts expanded but permits temporary per-group collapse. Native tool expansion works unless a group has an explicit override. Selecting a mode through the menu/command clears temporary overrides and reapplies mode defaults. Clicking/toggling never saves or changes the global mode/line count. Answers mode hides normal group headers and retains one-line failure warnings. Ordinary prose ends a group; tool results and model turn boundaries do not. Prose commentary remains visible even in answers mode. Native working indicators and independent UI confirmations are unchanged.
 
