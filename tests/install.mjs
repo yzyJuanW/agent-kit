@@ -86,14 +86,18 @@ try {
     assert.equal(selected.has('agents-codex'), false, 'group selection stays inside its subtree');
     assert.equal(selected.has('pi-memory'), true);
   }
-  for (const extension of ['desktop-notify', 'network-check']) {
+  for (const extension of ['desktop-notify', 'network-check', 'cjk-bold-compat']) {
     const f = fixture();
     f.run(['install', extension, '--dry-run']);
     assert.deepEqual(f.backups(), []);
     f.run(['install', extension, '--yes']);
-    const target = path.join(f.home, `.pi/agent/extensions/${extension}.ts`);
+    const entry = extension === 'cjk-bold-compat' ? `${extension}/index.ts` : `${extension}.ts`;
+    const target = path.join(f.home, `.pi/agent/extensions/${entry}`);
     assert.equal(fs.lstatSync(target).isSymbolicLink(), false);
-    assert.deepEqual(fs.readFileSync(target), fs.readFileSync(new URL(`../pi/extensions/${extension}.ts`, import.meta.url)));
+    assert.deepEqual(fs.readFileSync(target), fs.readFileSync(new URL(`../pi/extensions/${entry}`, import.meta.url)));
+    if (extension === 'cjk-bold-compat') {
+      assert.deepEqual(fs.readFileSync(path.join(path.dirname(target), 'README.md')), fs.readFileSync(new URL('../pi/extensions/cjk-bold-compat/README.md', import.meta.url)));
+    }
     f.run(['install', extension, '--yes']);
     assert.equal(f.backups().length, 1);
     f.run(['restore', f.backups()[0], '--yes']);

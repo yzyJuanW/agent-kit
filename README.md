@@ -34,6 +34,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [network-check.ts](pi/extensions/network-check.ts): check the current model endpoint before each interactive submission. On a connection error or 2-second timeout, retry, bypass once, or cancel and restore input; never automatically resend. Covers all providers without checking authentication or service health; see [setup and limitations](docs/guide.md#pre-send-network-check).
 
+- [cjk-bold-compat](pi/extensions/cjk-bold-compat): repair CJK bold display for `**标题：**正文` in pi-better-render, transforming only the assistant display copy without changing original messages or model context. Run `node install.mjs install cjk-bold-compat`, then `/reload`. Requires Pi's `registerMarkdownTransformer` API; see the extension README (Chinese) for scope and limitations.
+
 - [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Load manually for now; not listed in the installer. See [usage and limitations](docs/process-fold.md).
 
 ## Themes
@@ -44,6 +46,8 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification
+
+- `node tests/cjk-bold-compat.mjs`: check CJK bold repair, protected content, streaming prefixes, and idempotency; requires globally installed Pi or `PI_PACKAGE_ROOT`. Set `PI_BETTER_RENDER_ROOT` to additionally check pi-better-render integration.
 
 - `node tests/process-fold.mjs` and `python3 tests/process-fold-pty.py`: test experimental process folding with real Pi components, both terminal modes, and live calls through a local SSE stub; no external model access. Requires local Pi, Node.js, Python 3 and tmux.
 

@@ -38,6 +38,7 @@ const defaults = JSON.parse(fs.readFileSync(path.join(repo, 'pi/settings.json'),
 const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
   ...['tmux-pick', 'skill-mentions', 'codex-usage', 'desktop-notify', 'network-check', 'sudo-terminal'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
+  { id: 'cjk-bold-compat', label: t('Pi 扩展 cjk-bold-compat', 'Pi extension cjk-bold-compat'), links: ['index.ts', 'README.md'].map(file => [`pi/extensions/cjk-bold-compat/${file}`, `.pi/agent/extensions/cjk-bold-compat/${file}`]), needs: ['pi'] },
   { id: 'eva-themes', label: t('安装 Eva 主题（不启用）', 'Install Eva themes (without activation)'), copies: ['eva-light', 'eva-dark'].map(n => [`pi/themes/${n}.json`, `.pi/agent/themes/${n}.json`]), needs: ['pi'] },
   { id: 'eva-light', label: t('启用 Eva 浅色主题（需安装主题）', 'Activate Eva Light (theme installation required)'), keys: ['theme'], needs: ['pi'] },
   { id: 'pi-ui', label: t('Pi 界面偏好', 'Pi interface preferences'), keys: ['hideThinkingBlock', 'showHardwareCursor'], needs: ['pi'] },
