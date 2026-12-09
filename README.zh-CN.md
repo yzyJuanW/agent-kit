@@ -38,6 +38,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [process-fold.ts](pi/extensions/process-fold.ts)（实验）：将连续思考与顶层工具调用折叠为默认三行的过程组，`/process` 打开原生风格设置菜单，选择模式与折叠行数；全屏点击组标题展开／收起，展开思考支持 Markdown，也保留展开和仅回答快捷命令。与 pi-open-tui 共用时需关闭它的思考预览。模式与行数自动保存为全局偏好，重载和新开的 Pi 会沿用。运行 `node install.mjs install process-fold` 安装后 `/reload`；[试用与限制](docs/process-fold.md)。
 
+- [codex-fast.ts](pi/extensions/codex-fast.ts)：用 `/fast on|off|status` 切换当前会话的 Codex Fast 请求，仅向 `openai-codex` 请求添加 `service_tier: "priority"`，不改变模型或思考强度。默认关闭，新会话或 `/reload` 后重置；`requested` 仅表示已请求，不保证服务端加速，可能更快消耗订阅额度。运行 `node install.mjs install codex-fast` 安装，再在 Pi 中执行 `/reload` 和 `/fast on`。
+
 ## 主题
 
 主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，按 [Eva Theme](https://github.com/fisheva/Eva-Theme) 的语法配色适配，并调整文字对比度，并非完整移植。颜色映射、终端背景要求和许可见[来源与适配](pi/themes/UPSTREAM.md)。
@@ -56,6 +58,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - `node tests/network-check.mjs`：验证放行、拦截、重试、跳过、输入保留，以及本地 HTTP 探测和超时；不调用外部服务，需要支持 TypeScript 类型擦除的 Node.js。
 
 - `node tests/desktop-notify.mjs`：模拟两种系统，验证通知参数、耗时阈值、取消与错误提示；需要支持 TypeScript 类型擦除的 Node.js，不发送真实通知。
+
+- `node tests/codex-fast.mjs`：离线验证 Fast 指令、请求参数、提供商隔离和会话重置；需要支持 TypeScript 类型擦除的 Node.js，不调用外部模型。
 
 - `node tests/install.mjs`：在隔离 HOME 中验证安装、备份和恢复，不访问网络或真实全局配置。
 - `python3 tests/install-ui-pty.py`：通过伪终端验证菜单、树状选择、返回和安装/恢复流程，需要 Python 3，同样使用隔离 HOME。

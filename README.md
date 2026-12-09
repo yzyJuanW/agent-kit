@@ -38,6 +38,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Install with `node install.mjs install process-fold`, then `/reload`. See [usage and limitations](docs/process-fold.md).
 
+- [codex-fast.ts](pi/extensions/codex-fast.ts): use `/fast on|off|status` to toggle session-local Codex Fast requests. Adds `service_tier: "priority"` only to `openai-codex` requests without changing the model or reasoning effort. Off by default and reset on new sessions or `/reload`; `requested` does not confirm server-side acceleration, and Fast may consume subscription quota faster. Install with `node install.mjs install codex-fast`, then run `/reload` and `/fast on` in Pi.
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.com/fisheva/Eva-Theme)'s syntax palette on top of Pi's built-in themes, with text contrast adjustments, rather than being full ports. See [provenance and adaptation](pi/themes/UPSTREAM.md) for color mappings, terminal background requirements, and licensing.
@@ -56,6 +58,8 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 - `node tests/network-check.mjs`: check allowing, blocking, retrying, bypassing, input preservation, and local HTTP probing/timeouts; no external services, requires Node.js with TypeScript stripping support.
 
 - `node tests/desktop-notify.mjs`: simulate both platforms to check notification arguments, timing, cancellation, and errors; requires Node.js with TypeScript stripping support and sends no real notifications.
+
+- `node tests/codex-fast.mjs`: check Fast commands, request parameters, provider isolation, and session resets offline; requires Node.js with TypeScript stripping support and makes no external model calls.
 
 - `node tests/install.mjs`: test installation, backup, and recovery in isolated HOME directories, without network access or real global configuration changes.
 - `python3 tests/install-ui-pty.py`: test menus, tree selection, back navigation, and installation/recovery through a pseudo-terminal; requires Python 3 and also uses an isolated HOME.
