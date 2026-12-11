@@ -1,8 +1,11 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { stripFrontmatter, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { readFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 /** Inline $skill mentions reuse Pi's discovered commands and native skill expansion.
  * Only standalone mentions are recognized; $HOME, escaped dollars and unknown names stay literal.
- * One skill per message: native /skill expansion owns file reading, errors and relative paths.
+ * Multiple skills expand in mention order using Pi's native skill-block format.
+ * Repeated mentions load once; relative references resolve against each skill's directory.
  */
 export default function (pi: ExtensionAPI) {
 	const skills = () => pi.getCommands().filter((command) => command.source === "skill");
@@ -36,19 +39,33 @@ export default function (pi: ExtensionAPI) {
 		}));
 	});
 
-	pi.on("input", (event, ctx) => {
+	pi.on("input", async (event, ctx) => {
 		if (event.source !== "interactive") return;
 		const known = new Set(skills().map((skill) => skill.name.slice(6)));
 		const mentions = [...event.text.matchAll(/(?:^|\s)\$([a-z0-9-]+)(?=$|\s|[，。！？、,;:!?])/g)]
 			.filter((match) => known.has(match[1]));
 		const names = [...new Set(mentions.map((match) => match[1]))];
 		if (!names.length) return;
-		if (names.length > 1) {
-			ctx.ui.notify("每条消息暂支持一个 $skill；请拆分请求。", "warning");
-			ctx.ui.setEditorText(event.text);
-			return { action: "handled" };
+		// Keep the native path for a single skill. Pi only expands one leading /skill command,
+		// so multiple mentions need their own blocks rather than chained slash commands.
+		if (names.length === 1) {
+			return { action: "transform", text: `/skill:${names[0]} ${event.text}`, images: event.images };
 		}
-		// Transform before Pi's native skill expansion; preserve images and the original request.
-		return { action: "transform", text: `/skill:${names[0]} ${event.text}`, images: event.images };
+		const commands = skills();
+		const blocks: string[] = [];
+		for (const name of names) {
+			const command = commands.find((skill) => skill.name === `skill:${name}`)!;
+			const path = command.sourceInfo.path;
+			try {
+				const body = stripFrontmatter(await readFile(path, "utf8")).trim();
+				blocks.push(`<skill name="${name}" location="${path}">\nReferences are relative to ${dirname(path)}.\n\n${body}\n</skill>`);
+			} catch (error) {
+				// Never submit a partially loaded set of instructions.
+				ctx.ui.notify(`加载 skill ${name} 失败 (${path}): ${error instanceof Error ? error.message : String(error)}`, "error");
+				ctx.ui.setEditorText(event.text);
+				return { action: "handled" };
+			}
+		}
+		return { action: "transform", text: `${blocks.join("\n\n")}\n\n${event.text}`, images: event.images };
 	});
 }
