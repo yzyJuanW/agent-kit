@@ -103,6 +103,71 @@ try {
     f.run(['restore', f.backups()[0], '--yes']);
     assert.equal(fs.existsSync(target), false);
   }
+  for (const link of [false, true]) {
+    for (const declaration of ['npm:pi-better-render@0.6.0', { source: 'npm:pi-better-render@0.6.0', extensions: ['src/pi/index.ts'], skills: [], prompts: ['keep.md'] }]) {
+      const f = fixture();
+      const original = JSON.stringify({ secret: 'preserve-secret', packages: ['npm:pi-memory', declaration], hideThinkingBlock: false }) + '\n';
+      const settings = f.put('.pi/agent/settings.json', original, 0o640);
+      f.put('.pi/agent/npm/node_modules/pi-better-render/src/pi/index.ts', 'upstream entry');
+      f.put('.pi/agent/npm/node_modules/pi-better-render/src/core/render/table.ts', 'upstream table');
+      const target = path.join(f.home, '.pi/agent/extensions/table-borders');
+      const args = ['install', 'table-borders', 'pi-ui', 'pi-better-render', ...(link ? ['--link'] : [])];
+      assert.match(f.run(['list']), /table-borders/);
+      const preview = f.run([...args, '--dry-run']);
+      assert.doesNotMatch(preview, /preserve-secret/);
+      assert.deepEqual(f.backups(), []);
+      assert.equal(fs.existsSync(target), false);
+      assert.equal(fs.readFileSync(settings, 'utf8'), original);
+      f.run([...args, '--yes']);
+      const batch = f.backups()[0];
+      assert.equal(fs.lstatSync(target).isSymbolicLink(), link);
+      for (const file of ['index.ts', 'loader.mjs', 'README.md']) {
+        assert.deepEqual(fs.readFileSync(path.join(target, file)), fs.readFileSync(new URL(`../pi/extensions/table-borders/${file}`, import.meta.url)));
+      }
+      const installed = JSON.parse(fs.readFileSync(settings));
+      assert.equal(installed.secret, 'preserve-secret');
+      assert.equal(installed.hideThinkingBlock, true, 'preferences and renderer filter merge together');
+      assert.deepEqual(installed.packages, ['npm:pi-memory', { ...(typeof declaration === 'string' ? { source: declaration } : declaration), extensions: [] }]);
+      assert.equal(fs.existsSync(path.join(f.home, 'calls')), false, 'reuse the renderer without running pi install');
+      assert.equal(fs.readFileSync(path.join(f.home, '.pi/agent/npm/node_modules/pi-better-render/src/core/render/table.ts'), 'utf8'), 'upstream table');
+      assert.equal(f.manifest(batch).entries.filter(entry => entry.target === settings).length, 1);
+      f.run([...args, '--yes']);
+      assert.equal(f.backups().length, 1, 'patch installation is idempotent');
+      f.run(['restore', batch, '--yes']);
+      assert.equal(fs.existsSync(target), false);
+      assert.equal(fs.readFileSync(settings, 'utf8'), original);
+      assert.equal(fs.statSync(settings).mode & 0o777, 0o640);
+    }
+  }
+  {
+    const f = fixture();
+    const settings = f.put('.pi/agent/settings.json', '{"packages":["npm:pi-better-render"]}\n');
+    f.put('.pi/agent/npm/node_modules/pi-better-render/src/pi/index.ts', 'entry');
+    f.put('.pi/agent/npm/node_modules/pi-better-render/src/core/render/table.ts', 'table');
+    f.run(['install', 'table-borders', '--yes']);
+    const installed = fs.readFileSync(settings, 'utf8');
+    const target = path.join(f.home, '.pi/agent/extensions/table-borders');
+    f.put('.pi/agent/extensions/table-borders/local-note', 'keep local changes');
+    f.run(['install', 'table-borders', '--link', '--yes'], 1);
+    f.run(['install', 'table-borders', '--link', '--replace', '--yes']);
+    const switchBatch = f.backups().find(id => f.manifest(id).entries.some(entry => entry.before.type === 'directory'));
+    assert.equal(fs.lstatSync(target).isSymbolicLink(), true);
+    f.run(['restore', switchBatch, '--yes']);
+    assert.equal(fs.lstatSync(target).isDirectory(), true);
+    assert.equal(fs.readFileSync(path.join(target, 'local-note'), 'utf8'), 'keep local changes');
+    assert.equal(fs.readFileSync(settings, 'utf8'), installed);
+  }
+  {
+    const f = fixture();
+    for (const args of [['doctor', 'table-borders'], ['install', 'table-borders', '--yes'], ['install', 'table-borders', 'pi-better-render', '--yes']]) {
+      assert.match(f.run([...args, '--lang=en'], 1), /Install or repair pi-better-render first/);
+    }
+    assert.deepEqual(f.backups(), []);
+    assert.equal(fs.existsSync(path.join(f.home, '.pi/agent/extensions/table-borders')), false);
+    f.put('.pi/agent/settings.json', '{"packages":["npm:pi-better-render"]}');
+    f.run(['install', 'table-borders', '--yes'], 1); // A declaration alone is not a usable cache.
+    assert.deepEqual(f.backups(), []);
+  }
   {
     const f = fixture();
     f.run(['install', 'tmux', 'eva-themes', '--dry-run']);
@@ -254,7 +319,7 @@ try {
     for (const language of ['en', 'zh']) {
       const flag = `--lang=${language}`;
       assert.match(f.run(['help', flag]), /--lang zh\|en/);
-      const preview = f.run(['doctor', flag]);
+      const preview = f.run(['doctor', flag], 1); // table-borders requires a cached renderer.
       assert.match(preview, language === 'en' ? /Risk: third-party commands/ : /风险：第三方命令/);
       if (language === 'en') assert.doesNotMatch(preview, /\p{Script=Han}/u);
       assert.match(f.run(['install', 'unknown', flag], 1), language === 'en' ? /Error: Unknown component/ : /错误: 未知组件/);

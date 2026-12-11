@@ -36,6 +36,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [cjk-bold-compat](pi/extensions/cjk-bold-compat): repair CJK bold display for `**标题：**正文` in pi-better-render, transforming only the assistant display copy without changing original messages or model context. Run `node install.mjs install cjk-bold-compat`, then `/reload`. Requires Pi's `registerMarkdownTransformer` API; see the extension README (Chinese) for scope and limitations.
 
+- [table-borders](pi/extensions/table-borders) (local experiment): add horizontal separators between pi-better-render body records through an in-memory patch, preserving vertical borders and cell wrapping without editing installed upstream files. Install pi-better-render first, then run `node install.mjs install table-borders`; the installer backs up and disables the package's direct entry so the patch loads it instead. Run `/reload`. See the extension README (Chinese) for trial, removal and limitations.
+
 - [process-fold.ts](pi/extensions/process-fold.ts) (experimental): fold consecutive thinking and top-level tool calls into a process group with three content lines by default, a native-style `/process` settings menu for mode and line count, clickable fullscreen group headers, Markdown thinking details, and shortcut commands for expansion and answers-only display. Disable pi-open-tui's thinking peek when using both. Mode and line count persist as global preferences across reloads and new Pi processes. Install with `node install.mjs install process-fold`, then `/reload`. See [usage and limitations](docs/process-fold.md).
 
 - [codex-fast.ts](pi/extensions/codex-fast.ts): use `/fast on|off|status` to toggle session-local Codex Fast requests. Adds `service_tier: "priority"` only to `openai-codex` requests without changing the model or reasoning effort. Off by default and reset on new sessions or `/reload`; `requested` does not confirm server-side acceleration, and Fast may consume subscription quota faster. Install with `node install.mjs install codex-fast`, then run `/reload` and `/fast on` in Pi.
@@ -50,6 +52,8 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 ## Verification
 
 - `node tests/cjk-bold-compat.mjs`: check CJK bold repair, protected content, streaming prefixes, and idempotency; requires globally installed Pi or `PI_PACKAGE_ROOT`. Set `PI_BETTER_RENDER_ROOT` to additionally check pi-better-render integration.
+
+- `node tests/table-borders.mjs` and `python3 tests/table-borders-pty.py`: verify row separators, CJK wrapping, streaming prefixes, copy-button geometry, and real Pi resize/reload behavior in both terminal modes alongside the bold patch. Requires local npm Pi and pi-better-render; PTY checks also need Python 3 and tmux. No external model requests.
 
 - `node tests/process-fold.mjs` and `python3 tests/process-fold-pty.py`: test experimental process folding with real Pi components, both terminal modes, and live calls through a local SSE stub; no external model access. Requires local Pi, Node.js, Python 3 and tmux.
 

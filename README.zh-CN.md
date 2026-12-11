@@ -36,6 +36,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [cjk-bold-compat](pi/extensions/cjk-bold-compat)：修复 pi-better-render 中 `**标题：**正文` 的中文加粗显示，仅处理助手正文的显示副本，不改原始消息或模型上下文。运行 `node install.mjs install cjk-bold-compat` 后 `/reload`；需要 Pi 的 `registerMarkdownTransformer` 接口，范围与限制见插件说明。
 
+- [table-borders](pi/extensions/table-borders)（本机实验）：通过内存补丁为 pi-better-render 的正文记录增加横线，保留竖线与单元格换行，不改上游安装文件。先安装 pi-better-render，再运行 `node install.mjs install table-borders`；安装器会备份并关闭原包直接入口，由补丁代为加载，随后 `/reload`。试用、撤销与限制见插件说明。
+
 - [process-fold.ts](pi/extensions/process-fold.ts)（实验）：将连续思考与顶层工具调用折叠为默认三行的过程组，`/process` 打开原生风格设置菜单，选择模式与折叠行数；全屏点击组标题展开／收起，展开思考支持 Markdown，也保留展开和仅回答快捷命令。与 pi-open-tui 共用时需关闭它的思考预览。模式与行数自动保存为全局偏好，重载和新开的 Pi 会沿用。运行 `node install.mjs install process-fold` 安装后 `/reload`；[试用与限制](docs/process-fold.md)。
 
 - [codex-fast.ts](pi/extensions/codex-fast.ts)：用 `/fast on|off|status` 切换当前会话的 Codex Fast 请求，仅向 `openai-codex` 请求添加 `service_tier: "priority"`，不改变模型或思考强度。默认关闭，新会话或 `/reload` 后重置；`requested` 仅表示已请求，不保证服务端加速，可能更快消耗订阅额度。运行 `node install.mjs install codex-fast` 安装，再在 Pi 中执行 `/reload` 和 `/fast on`。
@@ -50,6 +52,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 ## 验证
 
 - `node tests/cjk-bold-compat.mjs`：验证中文加粗修复、受保护内容、流式前缀与幂等性；需要全局 Pi 或 `PI_PACKAGE_ROOT`。设置 `PI_BETTER_RENDER_ROOT` 可额外验证 pi-better-render 集成。
+
+- `node tests/table-borders.mjs`、`python3 tests/table-borders-pty.py`：验证表格行分隔、中文折行、流式前缀、复制按钮位置，以及实际 Pi 两种终端模式下的宽度切换、重载与加粗补丁共存；需要本机 npm Pi、pi-better-render，PTY 检查另需 Python 3 和 tmux，不请求外部模型。
 
 - `node tests/process-fold.mjs`、`python3 tests/process-fold-pty.py`：验证实验性过程折叠插件，包括实际 Pi 组件、两种终端模式和本地 SSE 桩服务的实时调用；不访问外部模型，需要本机 Pi、Node.js、Python 3 和 tmux。
 

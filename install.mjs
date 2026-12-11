@@ -39,6 +39,7 @@ const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
   ...['tmux-pick', 'skill-mentions', 'codex-usage', 'codex-fast', 'desktop-notify', 'network-check', 'sudo-terminal', 'process-fold'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
   { id: 'cjk-bold-compat', label: t('Pi 扩展 cjk-bold-compat', 'Pi extension cjk-bold-compat'), links: ['index.ts', 'README.md'].map(file => [`pi/extensions/cjk-bold-compat/${file}`, `.pi/agent/extensions/cjk-bold-compat/${file}`]), needs: ['pi'] },
+  { id: 'table-borders', label: t('Pi 扩展 table-borders（实验）', 'Pi extension table-borders (experimental)'), links: [['pi/extensions/table-borders', '.pi/agent/extensions/table-borders']], needs: ['pi'] },
   { id: 'eva-themes', label: t('安装 Eva 主题（不启用）', 'Install Eva themes (without activation)'), copies: ['eva-light', 'eva-dark'].map(n => [`pi/themes/${n}.json`, `.pi/agent/themes/${n}.json`]), needs: ['pi'] },
   { id: 'eva-light', label: t('启用 Eva 浅色主题（需安装主题）', 'Activate Eva Light (theme installation required)'), keys: ['theme'], needs: ['pi'] },
   { id: 'pi-ui', label: t('Pi 界面偏好', 'Pi interface preferences'), keys: ['hideThinkingBlock', 'showHardwareCursor'], needs: ['pi'] },
@@ -126,7 +127,7 @@ function plan(items, link = false) {
   const add = (target, after, label, merge = false) => {
     checkParents(target);
     const before = snapshot(target);
-    if (before.type === 'directory' && target !== path.join(home, '.agents/skills/tmux') && !legacySkills.includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
+    if (before.type === 'directory' && ![path.join(home, '.agents/skills/tmux'), path.join(home, '.pi/agent/extensions/table-borders'), ...legacySkills].includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
     if (equal(before, after)) { messages.push(t(`一致，跳过：${label}`, `Unchanged, skipping: ${label}`)); return; }
     actions.push({ target, before, after, label, conflict: !merge && before.type !== 'absent' });
   };
@@ -134,6 +135,13 @@ function plan(items, link = false) {
     try {
       for (const cmd of item.needs || []) if (!executable(cmd)) throw new Error(t(`缺少命令 ${cmd}`, `Missing command: ${cmd}`));
       if ((item.needs || []).includes('pi') && process.env.PI_CODING_AGENT_DIR) throw new Error(t('请取消 PI_CODING_AGENT_DIR，安装器只支持默认用户目录', 'Unset PI_CODING_AGENT_DIR; only the default user directory is supported'));
+      if (item.id === 'table-borders') {
+        const renderer = path.join(home, '.pi/agent/npm/node_modules/pi-better-render');
+        if (!configured(readSettings(), 'npm:pi-better-render') || !fs.existsSync(path.join(renderer, 'src/pi/index.ts')) || !fs.existsSync(path.join(renderer, 'src/core/render/table.ts'))) {
+          throw new Error(t('请先安装或修复 pi-better-render：node install.mjs install pi-better-render；已有声明但缺少缓存时请使用 Pi 包管理命令修复，再单独安装 table-borders。', 'Install or repair pi-better-render first: node install.mjs install pi-better-render; use Pi package management to repair a declared package with missing cache, then install table-borders separately.'));
+        }
+        messages.push(t('table-borders：保留已安装的 pi-better-render，关闭其直接扩展入口，由补丁代为加载；不修改上游源码。', 'table-borders: keep the installed pi-better-render package, disable its direct extension entry, and load it through the patch; upstream source is unchanged.'));
+      }
       for (const [src, dst] of [...(item.links || []), ...(item.id === 'eva-themes' ? item.copies : [])]) {
         const source = path.join(repo, src);
         fs.accessSync(source);
@@ -162,12 +170,25 @@ function plan(items, link = false) {
     } catch (e) { errors.push(`${item.id}: ${e.message}`); }
   }
   const keys = [...new Set(items.flatMap(i => i.keys || []))];
-  if (keys.length) {
+  const tableBorders = items.some(item => item.id === 'table-borders');
+  if (keys.length || tableBorders) {
     try {
       const value = readSettings(), before = snapshot(settingsPath);
       const changed = keys.filter(k => !equal(value[k], defaults[k]));
       for (const k of changed) { messages.push(t(`配置键 ${k} → ${JSON.stringify(defaults[k])}（原值不输出，避免泄露）`, `Setting ${k} → ${JSON.stringify(defaults[k])} (old value hidden to protect secrets)`)); value[k] = defaults[k]; }
-      if (changed.length) add(settingsPath, { type: 'file', data: Buffer.from(JSON.stringify(value, null, 2) + '\n').toString('base64'), mode: before.type === 'file' ? before.mode : 0o600 }, t('合并 Pi 选中配置键', 'Merge selected Pi settings'), true);
+      // Merge once with preferences so neither settings edit can overwrite the
+      // other. Preserve the renderer's version pin and every unrelated filter.
+      let rendererChanged = false;
+      if (tableBorders) {
+        value.packages = (value.packages || []).map(entry => {
+          const resource = typeof entry === 'string' ? { source: entry } : entry;
+          if (packageName(resource.source) !== 'pi-better-render') return entry;
+          const filtered = { ...resource, extensions: [] };
+          rendererChanged ||= !equal(entry, filtered);
+          return filtered;
+        });
+      }
+      if (changed.length || rendererChanged) add(settingsPath, { type: 'file', data: Buffer.from(JSON.stringify(value, null, 2) + '\n').toString('base64'), mode: before.type === 'file' ? before.mode : 0o600 }, tableBorders ? t('合并 Pi 配置并关闭 pi-better-render 直接入口', 'Merge Pi settings and disable the direct pi-better-render entry') : t('合并 Pi 选中配置键', 'Merge selected Pi settings'), true);
       else messages.push(t('选中配置键一致，跳过', 'Selected settings unchanged, skipping'));
     } catch (e) { errors.push(t(`Pi 配置：${e.message}`, `Pi settings: ${e.message}`)); }
   }
