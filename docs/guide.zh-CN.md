@@ -36,6 +36,10 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 不要把全局 settings 文件软链接到本仓库：Pi 会向其写入设备和更新状态。这里保存的是配置输入，不是运行状态。包暂未锁版本；需要复现特定版本时再固定实际验证过的版本。模型名称及 provider 必须在目标机器可用；认证单独配置。
 
+#### VS Code Agents 侧栏
+
+运行 `node install.mjs install pi-ade` 安装 Pi 端，另行安装 VS Code 扩展。两端安装、打包、验收和撤销见 [Pi ADE](../vscode/pi-ade/README.md)。仅支持本机 macOS/Linux 集成终端。
+
 #### VS Code 终端光标闪烁
 
 `pi/settings.json` 中的 `showHardwareCursor: true` 让 Pi 使用终端原生光标，而不是自己绘制的静态光标。在 VS Code 中，还需将以下设置合并到用户 `settings.json`（通过命令面板「Preferences: Open User Settings (JSON)」打开），保留其他已有配置：

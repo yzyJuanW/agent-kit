@@ -22,6 +22,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## Pi 扩展
 
+- [Pi ADE](vscode/pi-ade)：在 VS Code 的 Agents 侧栏和状态栏跟踪本窗口集成终端里的本机 Pi。用 `node install.mjs install pi-ade` 安装 Pi 端，另装 VSIX；安装、限制与撤销见扩展说明。
+
 扩展位于 [pi/extensions/](pi/extensions)。
 
 - [tmux-pick.ts](pi/extensions/tmux-pick.ts)：用 `/tmux-pick` 在本地多选 pane，将目标附加到下一条消息；选择过程不调用模型。
@@ -50,6 +52,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [eva-dark.json](pi/themes/eva-dark.json)：深色主题。
 
 ## 验证
+
+- `node --test tests/pi-ade.mjs`：验证 Pi ADE 会话状态、本地真实连接、终端隔离与重连（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）。
 
 - `node tests/cjk-bold-compat.mjs`：验证中文加粗修复、受保护内容、流式前缀与幂等性；需要全局 Pi 或 `PI_PACKAGE_ROOT`。设置 `PI_BETTER_RENDER_ROOT` 可额外验证 pi-better-render 集成。
 

@@ -1,0 +1,39 @@
+{
+  "name": "pi-ade",
+  "displayName": "Pi ADE",
+  "description": "Track local Pi sessions in VS Code terminals.",
+  "publisher": "agent-kit",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.100.0" },
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "piAde", "title": "Agents", "icon": "agents.svg" }]
+    },
+    "views": {
+      "piAde": [{ "id": "piAde.sessions", "name": "Pi", "when": "!remoteName && !isWindows" }]
+    },
+    "viewsWelcome": [{
+      "view": "piAde.sessions",
+      "contents": "在本窗口的集成终端运行 pi，或选择项目启动。请先安装 Pi 端 pi-ade 扩展。\n[新建 Pi 会话](command:piAde.new)"
+    }],
+    "commands": [
+      { "command": "piAde.new", "title": "Agents: 新建 Pi 会话", "icon": "$(add)", "enablement": "!remoteName && !isWindows" },
+      { "command": "piAde.show", "title": "定位终端", "icon": "$(terminal)" },
+      { "command": "piAde.rename", "title": "改名", "icon": "$(edit)" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "piAde.show", "when": "false" },
+        { "command": "piAde.rename", "when": "false" }
+      ],
+      "view/title": [{ "command": "piAde.new", "when": "view == piAde.sessions", "group": "navigation" }],
+      "view/item/context": [
+        { "command": "piAde.show", "when": "view == piAde.sessions" },
+        { "command": "piAde.rename", "when": "view == piAde.sessions", "group": "inline" }
+      ]
+    }
+  }
+}
