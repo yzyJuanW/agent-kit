@@ -39,6 +39,7 @@ function activate(context) {
   const { window, commands } = vscode;
   const sessions = new Sessions();
   const hosts = new Map();
+  let disposed = false;
   const changes = new vscode.EventEmitter();
   const log = window.createOutputChannel('Pi ADE');
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
@@ -60,8 +61,9 @@ function activate(context) {
 
   async function attach(terminal) {
     const pid = await terminal.processId;
-    if (!pid || hosts.has(terminal) || !window.terminals.includes(terminal)) return;
+    if (disposed || !pid || hosts.has(terminal) || !window.terminals.includes(terminal)) return;
     hosts.set(terminal, listen(pid, snapshot => {
+      if (disposed) return;
       if (snapshot) sessions.update(terminal, snapshot);
       else sessions.disconnect(terminal);
       refresh();
@@ -111,6 +113,7 @@ function activate(context) {
     window.onDidOpenTerminal(t => attach(t).catch(diagnose)),
     window.onDidCloseTerminal(detach),
     { dispose() {
+      disposed = true;
       clearInterval(timer);
       for (const host of hosts.values()) host.dispose();
     } },

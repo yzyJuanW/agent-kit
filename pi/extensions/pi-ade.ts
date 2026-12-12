@@ -26,10 +26,9 @@ async function ancestors() {
 }
 
 function reporter(cwd: string, id: string, idle: boolean) {
-  let base: Phase = idle ? 'idle' : 'working';
-  let waiting = false;
-  let phase: Phase = base;
+  let phase: Phase = idle ? 'idle' : 'working';
   let since = Date.now();
+  let waitingSince: number | undefined;
   let socket: Socket | undefined;
   let retry: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -44,15 +43,10 @@ function reporter(cwd: string, id: string, idle: boolean) {
 
   function publish() {
     if (!socket || socket.connecting || socket.destroyed) return;
-    socket.write(JSON.stringify({ pid: process.pid, id, cwd, phase, since }) + '\n');
-  }
-
-  function refresh() {
-    const next = waiting ? 'waiting' : base;
-    if (phase === next) return;
-    phase = next;
-    since = Date.now();
-    publish();
+    // Waiting overlays the run. Closing an unrelated dialog must restore the
+    // original completion time, not create a new unread turn in the window.
+    const state = waitingSince === undefined ? { phase, since } : { phase: 'waiting', since: waitingSince };
+    socket.write(JSON.stringify({ pid: process.pid, id, cwd, ...state }) + '\n');
   }
 
   function later() {
@@ -85,8 +79,16 @@ function reporter(cwd: string, id: string, idle: boolean) {
   }
   void connect();
   return {
-    run(next: Phase) { base = next; refresh(); },
-    prompt(open: boolean) { waiting = open; refresh(); },
+    run(next: Phase) {
+      if (phase === next) return;
+      phase = next;
+      since = Date.now();
+      if (waitingSince === undefined) publish();
+    },
+    prompt(open: boolean) {
+      waitingSince = open ? Date.now() : undefined;
+      publish();
+    },
     stop() {
       stopped = true;
       clearTimeout(retry);

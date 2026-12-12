@@ -8,6 +8,7 @@
   "extensionKind": ["ui"],
   "activationEvents": ["onStartupFinished"],
   "main": "./extension.js",
+  "files": ["agents.svg", "extension.js", "sessions.js", "terminal.js"],
   "contributes": {
     "viewsContainers": {
       "activitybar": [{ "id": "piAde", "title": "Agents", "icon": "agents.svg" }]

@@ -6,9 +6,9 @@ import { createConnection } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import report from '../pi/extensions/pi-ade.ts';
 import { listen } from '../vscode/pi-ade/terminal.js';
+import { Sessions } from '../vscode/pi-ade/sessions.js';
 
 const id = '0182a987-58b6-73d2-a194-f8d31512cdef';
-import { Sessions } from '../vscode/pi-ade/sessions.js';
 
 test('settled stays unread until explicitly opened, waiting cannot be dismissed', () => {
   const sessions = new Sessions();
@@ -64,7 +64,9 @@ async function until(check) {
 test('manual Pi discovers its terminal only, disconnects and replays on host restart', async t => {
   const events = new Map();
   report({ on: (name, handler) => events.set(name, handler) });
-  const emit = name => events.get(name)({ title: 'private' }, { cwd: '/work/foo', mode: 'tui', isIdle: () => true, sessionManager: { getSessionId: () => id } });
+  const emit = name => events.get(name)({ title: 'private' }, {
+    cwd: '/work/foo', mode: 'tui', isIdle: () => true, sessionManager: { getSessionId: () => id },
+  });
   const previous = process.env.TERM_PROGRAM;
   process.env.TERM_PROGRAM = 'vscode';
   t.after(() => {
@@ -93,6 +95,12 @@ test('manual Pi discovers its terminal only, disconnects and replays on host res
   emit('agent_settled');
   host = open();
   await until(() => current?.phase === 'ended');
+  const finished = current.since;
+  emit('ui_prompt_start');
+  await until(() => current?.phase === 'waiting');
+  emit('ui_prompt_end');
+  await until(() => current?.phase === 'ended');
+  assert.equal(current.since, finished, 'a standalone dialog is not a new completed turn');
   emit('session_shutdown');
   await until(() => !current);
   assert.deepEqual(wrong, []);
@@ -109,7 +117,11 @@ test('invalid or oversized frames never replace a live session; newer connection
   const old = connect();
   old.write(JSON.stringify(frame) + '\n');
   await until(() => current?.phase === 'idle');
-  for (const line of [JSON.stringify({ ...frame, pid: process.ppid }) + '\n', JSON.stringify({ ...frame, title: 'private' }) + '\n', '{}\n', 'x'.repeat(9000), 'bad\n']) {
+  for (const line of [
+    JSON.stringify({ ...frame, pid: process.ppid }) + '\n',
+    JSON.stringify({ ...frame, title: 'private' }) + '\n',
+    '{}\n', 'x'.repeat(9000), 'bad\n',
+  ]) {
     const bad = connect();
     bad.write(line);
     await until(() => bad.destroyed);
@@ -126,8 +138,11 @@ test('invalid or oversized frames never replace a live session; newer connection
 
 test('a killed extension host leaves a reusable endpoint', async t => {
   const path = `/tmp/pi-ade-${process.getuid()}/${process.pid}.sock`;
+  // Create and validate the private directory even when running this test alone.
+  listen(process.pid, assert.fail, assert.fail).dispose();
   const child = spawn(process.execPath, ['-e',
     "require('net').createServer().listen(process.argv[1], () => console.log('ready'))", path]);
+  t.after(() => child.kill());
   await once(child.stdout, 'data');
   child.kill('SIGKILL');
   await once(child, 'exit');
