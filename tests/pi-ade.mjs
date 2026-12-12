@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createConnection } from 'node:net';
-import { setTimeout as delay } from 'node:timers/promises';
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { createInterface } from 'node:readline';
 import report from '../pi/extensions/pi-ade.ts';
-import { listen } from '../vscode/pi-ade/terminal.js';
 import { Sessions } from '../vscode/pi-ade/sessions.js';
 
+// Standalone: node --test tests/pi-ade.mjs (legacy session regressions + outbound wire).
+// Shipping receiver: PI_ADE_VSCODE_ROOT=/absolute/path/to/vscode-kit node --test tests/pi-ade/communication.mjs
 const id = '0182a987-58b6-73d2-a194-f8d31512cdef';
 
 test('settled stays unread until explicitly opened, waiting cannot be dismissed', () => {
@@ -53,126 +54,40 @@ test('local labels follow updates but not a replacement or closed session', () =
   assert.deepEqual(sessions.list(), []);
 });
 
-async function until(check) {
-  for (let i = 0; i < 150; i++) {
-    if (check()) return;
-    await delay(30);
-  }
-  assert.fail('timeout: ' + check);
-}
-
-test('manual Pi discovers its terminal only, disconnects and replays on host restart', async t => {
+test('Pi publishes only snapshot fields and refreshes the name without changing phase', { timeout: 6000 }, async t => {
+  const dir = `/tmp/pi-ade-${process.getuid()}`;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const server = createServer().listen(`${dir}/${process.pid}.sock`);
+  t.after(() => server.close());
+  const connected = once(server, 'connection');
   const events = new Map();
-  report({ on: (name, handler) => events.set(name, handler) });
-  const emit = name => events.get(name)({ title: 'private' }, {
-    cwd: '/work/foo', mode: 'tui', isIdle: () => true, sessionManager: { getSessionId: () => id },
+  let name;
+  report({
+    on: (event, handler) => events.set(event, handler),
+    getActiveTools: () => ['read'],
+    getSessionName: () => name,
   });
   const previous = process.env.TERM_PROGRAM;
   process.env.TERM_PROGRAM = 'vscode';
   t.after(() => {
-    emit('session_shutdown');
+    events.get('session_shutdown')();
     if (previous === undefined) delete process.env.TERM_PROGRAM;
     else process.env.TERM_PROGRAM = previous;
   });
-  emit('session_start');
-  emit('agent_start');
-  const wrong = [], errors = [];
-  const other = listen(99999999, state => wrong.push(state), e => errors.push(e));
-  t.after(() => other.dispose());
-  let current;
-  const open = () => listen(process.pid, state => current = state, e => errors.push(e));
-  let host = open();
-  t.after(() => host.dispose());
-  await until(() => current?.phase === 'working');
-  assert.deepEqual(Object.keys(current).sort(), ['cwd', 'id', 'phase', 'pid', 'since']);
-  assert.equal(current.cwd, '/work/foo');
-  emit('ui_prompt_start');
-  await until(() => current?.phase === 'waiting');
-  emit('ui_prompt_end');
-  await until(() => current?.phase === 'working');
-  host.dispose();
-  await until(() => !current);
-  emit('agent_settled');
-  host = open();
-  await until(() => current?.phase === 'ended');
-  const finished = current.since;
-  emit('ui_prompt_start');
-  await until(() => current?.phase === 'waiting');
-  emit('ui_prompt_end');
-  await until(() => current?.phase === 'ended');
-  assert.equal(current.since, finished, 'a standalone dialog is not a new completed turn');
-  emit('session_shutdown');
-  await until(() => !current);
-  assert.deepEqual(wrong, []);
-  assert.deepEqual(errors, []);
-});
-
-test('invalid or oversized frames never replace a live session; newer connection wins', async t => {
-  const errors = [];
-  let current;
-  const host = listen(process.pid, state => current = state, e => errors.push(e));
-  t.after(() => host.dispose());
-  const connect = () => createConnection(`/tmp/pi-ade-${process.getuid()}/${process.pid}.sock`);
-  const frame = { pid: process.pid, id, cwd: '/work', phase: 'idle', since: 10 };
-  const old = connect();
-  old.write(JSON.stringify(frame) + '\n');
-  await until(() => current?.phase === 'idle');
-  for (const line of [
-    JSON.stringify({ ...frame, pid: process.ppid }) + '\n',
-    JSON.stringify({ ...frame, title: 'private' }) + '\n',
-    '{}\n', 'x'.repeat(9000), 'bad\n',
-  ]) {
-    const bad = connect();
-    bad.write(line);
-    await until(() => bad.destroyed);
-    assert.deepEqual(current, frame);
+  events.get('session_start')({}, {
+    cwd: '/work', mode: 'tui', isIdle: () => true, sessionManager: { getSessionId: () => id },
+  });
+  const [socket] = await connected;
+  t.after(() => socket.destroy());
+  const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+  const next = async () => JSON.parse((await lines.next()).value);
+  const first = await next();
+  assert.deepEqual(first, { pid: process.pid, id, cwd: '/work', phase: 'idle', since: first.since, mode: 'pi' });
+  name = '重命名';
+  events.get('session_info_changed')({ name });
+  assert.deepEqual(await next(), { ...first, name });
+  for (name of [undefined, ' ', 'bad\nname', '名'.repeat(2800)]) {
+    events.get('session_info_changed')({ name });
+    assert.deepEqual(await next(), first);
   }
-  assert.equal(errors.length, 5);
-  const fresh = connect();
-  fresh.write(JSON.stringify({ ...frame, phase: 'working' }) + '\n');
-  await until(() => old.destroyed);
-  assert.equal(current.phase, 'working');
-  fresh.destroy();
-  await until(() => !current);
-});
-
-test('a killed extension host leaves a reusable endpoint', async t => {
-  const path = `/tmp/pi-ade-${process.getuid()}/${process.pid}.sock`;
-  // Create and validate the private directory even when running this test alone.
-  listen(process.pid, assert.fail, assert.fail).dispose();
-  const child = spawn(process.execPath, ['-e',
-    "require('net').createServer().listen(process.argv[1], () => console.log('ready'))", path]);
-  t.after(() => child.kill());
-  await once(child.stdout, 'data');
-  child.kill('SIGKILL');
-  await once(child, 'exit');
-  const errors = [];
-  let state;
-  const host = listen(process.pid, s => state = s, e => errors.push(e));
-  t.after(() => host.dispose());
-  await delay(100);
-  assert.deepEqual(errors, []);
-  const socket = createConnection(path);
-  socket.write(JSON.stringify({ pid: process.pid, id, cwd: '/work', phase: 'idle', since: 10 }) + '\n');
-  await until(() => state);
-  socket.destroy();
-});
-
-test('Pi running below an existing shell is discovered and removed on SIGKILL', async t => {
-  let current;
-  const host = listen(process.pid, state => current = state, assert.fail);
-  t.after(() => host.dispose());
-  const child = spawn(process.execPath, ['--input-type=module', '-e', `
-    import report from './pi/extensions/pi-ade.ts';
-    report({ on(name, handler) {
-      if (name === 'session_start') handler({}, {
-        mode: 'tui', cwd: '/work', isIdle: () => true, sessionManager: { getSessionId: () => '${id}' },
-      });
-    } });
-    setInterval(() => {}, 1000);
-  `], { env: { ...process.env, TERM_PROGRAM: 'vscode' } });
-  t.after(() => child.kill());
-  await until(() => current?.pid === child.pid);
-  child.kill('SIGKILL');
-  await until(() => !current);
 });

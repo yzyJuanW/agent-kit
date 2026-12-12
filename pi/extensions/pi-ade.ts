@@ -25,7 +25,10 @@ async function ancestors() {
   return ids;
 }
 
-function reporter(cwd: string, id: string, idle: boolean) {
+function reporter(pi: ExtensionAPI, cwd: string, id: string, idle: boolean) {
+  // The active tool set reflects manual --tools +codemode as well as a
+  // VS Code launch. Never inspect argv (which may contain a prompt).
+  const mode = pi.getActiveTools().includes('codemode') ? 'picode' : 'pi';
   let phase: Phase = idle ? 'idle' : 'working';
   let since = Date.now();
   let waitingSince: number | undefined;
@@ -46,7 +49,13 @@ function reporter(cwd: string, id: string, idle: boolean) {
     // Waiting overlays the run. Closing an unrelated dialog must restore the
     // original completion time, not create a new unread turn in the window.
     const state = waitingSince === undefined ? { phase, since } : { phase: 'waiting', since: waitingSince };
-    socket.write(JSON.stringify({ pid: process.pid, id, cwd, ...state }) + '\n');
+    const snapshot = { pid: process.pid, id, cwd, ...state, mode };
+    const name = pi.getSessionName();
+    // A bad or oversized optional name must not disconnect a valid session.
+    const named = name?.trim() && !/[\x00-\x1f\x7f]/.test(name)
+      ? JSON.stringify({ ...snapshot, name }) : undefined;
+    const line = named && Buffer.byteLength(named) <= 8192 ? named : JSON.stringify(snapshot);
+    socket.write(line + '\n');
   }
 
   function later() {
@@ -79,6 +88,7 @@ function reporter(cwd: string, id: string, idle: boolean) {
   }
   void connect();
   return {
+    publish,
     run(next: Phase) {
       if (phase === next) return;
       phase = next;
@@ -101,8 +111,9 @@ export default function piAde(pi: ExtensionAPI) {
   let client: ReturnType<typeof reporter> | undefined;
   pi.on('session_start', (_, ctx) => {
     if (ctx.mode !== 'tui' || process.env.TERM_PROGRAM !== 'vscode' || !process.getuid) return;
-    client = reporter(ctx.cwd, ctx.sessionManager.getSessionId(), ctx.isIdle());
+    client = reporter(pi, ctx.cwd, ctx.sessionManager.getSessionId(), ctx.isIdle());
   });
+  pi.on('session_info_changed', () => client?.publish());
   pi.on('before_agent_start', () => client?.run('working'));
   pi.on('agent_start', () => client?.run('working'));
   pi.on('agent_settled', () => client?.run('ended'));
