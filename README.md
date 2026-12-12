@@ -53,7 +53,7 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 
 ## Verification
 
-- `node --test tests/pi-ade.mjs`: check Pi ADE state, real local sockets, terminal isolation and reconnects (macOS/Linux, Node.js with TypeScript stripping).
+- `node --test tests/pi-ade.mjs`: check Pi ADE state, real local sockets, terminal isolation and reconnects (macOS/Linux, Node.js with TypeScript stripping). Run `bash tests/pi-ade-typecheck.sh` to check both extensions with temporary npm dependencies and `bash tests/pi-ade-smoke.sh` to exercise a local, isolated VS Code window.
 
 - `node tests/cjk-bold-compat.mjs`: check CJK bold repair, protected content, streaming prefixes, and idempotency; requires globally installed Pi or `PI_PACKAGE_ROOT`. Set `PI_BETTER_RENDER_ROOT` to additionally check pi-better-render integration.
 

@@ -53,7 +53,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## 验证
 
-- `node --test tests/pi-ade.mjs`：验证 Pi ADE 会话状态、本地真实连接、终端隔离与重连（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）。
+- `node --test tests/pi-ade.mjs`：验证 Pi ADE 会话状态、本地真实连接、终端隔离与重连（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）。`bash tests/pi-ade-typecheck.sh` 使用临时 npm 依赖检查两端类型；`bash tests/pi-ade-smoke.sh` 在隔离的本机 VS Code 窗口中验证。
 
 - `node tests/cjk-bold-compat.mjs`：验证中文加粗修复、受保护内容、流式前缀与幂等性；需要全局 Pi 或 `PI_PACKAGE_ROOT`。设置 `PI_BETTER_RENDER_ROOT` 可额外验证 pi-better-render 集成。
 

@@ -36,6 +36,10 @@ Merge the desired keys from `pi/settings.json` into `~/.pi/agent/settings.json`,
 
 Do not symlink the global settings file into this repository: Pi writes device and update state to it. This repository stores configuration inputs, not runtime state. Package versions are currently unpinned; pin versions you have actually verified when reproducibility becomes necessary. The configured model and provider must be available on the target machine; configure authentication separately.
 
+#### VS Code Agents sidebar
+
+Run `node install.mjs install pi-ade` to install the Pi reporter. Install the VS Code extension separately. See [Pi ADE](../vscode/pi-ade/README.md) for packaging, setup, verification and removal. Only local macOS/Linux integrated terminals are supported.
+
 #### Blinking cursor in the VS Code terminal
 
 `showHardwareCursor: true` in `pi/settings.json` makes Pi use the terminal's native cursor instead of its own static drawn cursor. In VS Code, also merge the following into your user `settings.json` (open it through “Preferences: Open User Settings (JSON)” in the Command Palette), preserving other existing settings:

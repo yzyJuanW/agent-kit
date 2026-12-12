@@ -29,6 +29,14 @@ code --install-extension /tmp/pi-ade.vsix
 
 Pi 仅发送 PID、会话 ID、工作目录、状态、状态开始时间，不读聊天、工具参数、提示标题、按键或 Pi 会话名。两端仅查询进程号和父进程号。通信走 `/tmp/pi-ade-<uid>/<终端PID>.sock`，目录必须由当前用户拥有且权限为 0700。以本机用户为信任边界，不防同用户恶意进程。连接失败不阻塞 Pi；检查 VS Code 的“输出 → Pi ADE”、Pi 错误输出及目录权限。
 
+## 开发验证
+
+在仓库根目录运行：
+
+- `node --test tests/pi-ade.mjs`：检查会话状态和真实本机 IPC，需要支持 TypeScript 类型擦除的 Node.js。
+- `bash tests/pi-ade-typecheck.sh`：在临时目录通过 npm 安装固定版本的 TypeScript 和 Node、VS Code 类型，检查 Pi 端 TS 与 VS Code 端 JS，完成后清理。默认使用 npm 全局 Pi；其他安装方式可将 `PI_PACKAGE_ROOT` 指向 Pi 包根目录。
+- `bash tests/pi-ade-smoke.sh`：需要桌面环境和 `code` 命令；可用 `VSCODE_EXECUTABLE` 指定启动程序。打开独立测试窗口，加载仓库中的 VS Code 扩展，验证视图聚焦、终端端点注册和关闭清理。不运行 Pi、不安装到个人配置，也不测试界面布局。
+
 ## 手动验收
 
 1. 用两个本地 VS Code 窗口打开不同项目；分别手动执行 `pi` 和用 **+** 启动。确认列表不串窗、状态栏计数和目录正确。
