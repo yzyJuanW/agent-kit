@@ -53,7 +53,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## 验证
 
-- `node --test tests/pi-ade.mjs`：验证 Pi ADE 会话状态、本地真实连接、终端隔离与重连（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）。`bash tests/pi-ade-typecheck.sh` 使用临时 npm 依赖检查两端类型；`bash tests/pi-ade-smoke.sh` 在隔离的本机 VS Code 窗口中验证。
+- Pi ADE（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）：从本仓库根目录运行 `node --test tests/pi-ade.mjs`，回归会话状态、本地真实连接、终端隔离与重连，以及出站元数据和隐私。完整链路另跑 `PI_ADE_VSCODE_ROOT=/绝对路径/vscode-kit node --test tests/pi-ade/communication.mjs`（默认同级 `vscode-kit`），加载指定仓库的真实接收端，验证旧五字段快照及新增名称/模式。记录两仓版本，不能把旧 `vscode/pi-ade` 副本的测试当作新版验收；本仓库根级 Pi ADE 类型/实窗脚本同样面向旧副本。0.3.0 的类型、隔离界面和 VSIX 验证从选定 `vscode-kit` 仓库运行，见其 `extensions/pi-ade/README.zh-CN.md`（[English](../vscode-kit/extensions/pi-ade/README.md)）。先升级 VS Code 扩展，再升级 Pi 端；新接收端仍接受旧 `pid/id/cwd/phase/since` 快照。界面跟随 Code 语言。每窗口首次显示 Agents 前仅状态栏提醒，之后活动栏角标也跟随等待与未读总数更新。
 
 - `node tests/cjk-bold-compat.mjs`：验证中文加粗修复、受保护内容、流式前缀与幂等性；需要全局 Pi 或 `PI_PACKAGE_ROOT`。设置 `PI_BETTER_RENDER_ROOT` 可额外验证 pi-better-render 集成。
 
