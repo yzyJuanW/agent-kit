@@ -25,7 +25,10 @@ function checkPresentation() {
   const entry = entries[0];
   assert.equal(entry.description, '等待交互 · 1h5m');
   assert.ok(!entry.tooltip.isTrusted);
-  assert.equal(entry.tooltip.value.split('\n').filter(line => line.startsWith('```')).length, 2);
+  for (const { tooltip } of [entry, row({ ...rows[0], label: '```' })]) {
+    assert.equal(tooltip.value.split('\n').filter(line => line.startsWith('```')).length, 2);
+    assert.ok(tooltip.value.includes('名称  ```'));
+  }
   for (const field of ['[run](command:piAde.new)', '/work/', item.id, '1234']) {
     assert.ok(entry.tooltip.value.includes(field));
   }

@@ -19,7 +19,7 @@
     },
     "viewsWelcome": [{
       "view": "piAde.sessions",
-      "contents": "在集成终端运行 `pi`，或选择项目启动。\n[新建 Pi 会话](command:piAde.new)"
+      "contents": "请先安装 Pi 端的 pi-ade 扩展。\n在集成终端运行 pi，或选择项目启动。\n[新建 Pi 会话](command:piAde.new)"
     }],
     "commands": [
       { "command": "piAde.new", "title": "Agents: 新建 Pi 会话", "icon": "$(add)", "enablement": "!remoteName && !isWindows" },
