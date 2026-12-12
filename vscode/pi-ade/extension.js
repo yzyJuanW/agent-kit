@@ -1,25 +1,7 @@
 const vscode = require('vscode');
 const { Sessions } = require('./sessions');
 const { listen } = require('./terminal');
-
-const states = {
-  waiting: ['等待交互', 'question'],
-  ended: ['本轮结束未读', 'mail'],
-  working: ['工作中', 'sync'],
-  idle: ['空闲', 'circle-outline'],
-};
-
-function row(item) {
-  const [phase, icon] = states[item.phase];
-  const seconds = Math.max(0, Math.floor((Date.now() - item.since) / 1000));
-  const duration = seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm';
-  const entry = new vscode.TreeItem(item.label);
-  entry.iconPath = new vscode.ThemeIcon(icon);
-  entry.description = `${phase} · ${duration} · ${item.cwd}`;
-  entry.tooltip = `${item.label}\n${entry.description}`;
-  entry.command = { command: 'piAde.show', title: '定位终端', arguments: [item] };
-  return entry;
-}
+const { row, summary } = require('./presentation');
 
 async function launch() {
   const folders = vscode.workspace.workspaceFolders ?? [];
@@ -30,7 +12,10 @@ async function launch() {
   const cwd = pick.uri ?? (await vscode.window.showOpenDialog({
     canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
   }))?.[0];
-  if (cwd) vscode.window.createTerminal({ name: 'Pi', cwd, shellPath: 'pi', shellArgs: [] }).show();
+  if (!cwd) return;
+  vscode.window.createTerminal({
+    name: 'Pi', cwd, shellPath: 'pi', shellArgs: [], iconPath: new vscode.ThemeIcon('robot'),
+  }).show();
 }
 
 /** @param {import('vscode').ExtensionContext} context */
@@ -44,14 +29,14 @@ function activate(context) {
   const log = window.createOutputChannel('Pi ADE');
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
   status.command = 'piAde.sessions.focus';
-  status.tooltip = 'Agents · 本轮结束不代表成功';
+  status.name = 'Pi ADE';
 
   function refresh() {
     changes.fire(undefined);
-    const rows = sessions.list();
-    const counts = Object.entries(states).map(([key, [name]]) =>
-      name + ' ' + rows.filter(item => item.phase === key).length);
-    status.text = '$(terminal) Pi · ' + counts.join(' · ');
+    const { text, tooltip, badge } = summary(sessions.list());
+    status.text = text;
+    status.tooltip = tooltip;
+    view.badge = badge;
     status.show();
   }
 

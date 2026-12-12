@@ -3,12 +3,13 @@
   "displayName": "Pi ADE",
   "description": "Track local Pi sessions in VS Code terminals.",
   "publisher": "agent-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "icon": "icon.png",
   "engines": { "vscode": "^1.100.0" },
   "extensionKind": ["ui"],
   "activationEvents": ["onStartupFinished"],
   "main": "./extension.js",
-  "files": ["agents.svg", "extension.js", "sessions.js", "terminal.js"],
+  "files": ["agents.svg", "icon.png", "extension.js", "presentation.js", "sessions.js", "terminal.js"],
   "contributes": {
     "viewsContainers": {
       "activitybar": [{ "id": "piAde", "title": "Agents", "icon": "agents.svg" }]
@@ -18,7 +19,7 @@
     },
     "viewsWelcome": [{
       "view": "piAde.sessions",
-      "contents": "在本窗口的集成终端运行 pi，或选择项目启动。请先安装 Pi 端 pi-ade 扩展。\n[新建 Pi 会话](command:piAde.new)"
+      "contents": "在集成终端运行 `pi`，或选择项目启动。\n[新建 Pi 会话](command:piAde.new)"
     }],
     "commands": [
       { "command": "piAde.new", "title": "Agents: 新建 Pi 会话", "icon": "$(add)", "enablement": "!remoteName && !isWindows" },
