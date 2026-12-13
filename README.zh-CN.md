@@ -6,6 +6,8 @@
 
 安装、同步和具体操作见[安装与使用指南](docs/guide.zh-CN.md)。可运行 `node install.mjs` 打开[交互式安装器](docs/installer.zh-CN.md)主菜单，使用树状多选安装组件、检查环境或查看备份与恢复；安装前检测冲突并备份（macOS/Linux，Node.js 20+）。交互安装遇到文件冲突时，可选择先备份再替换，默认不覆盖。本地 Skills、扩展、主题和 AGENTS.md 默认复制；可在菜单选择软链接，或使用 `--link`。同一入口支持中英文，使用 `--lang zh` 或 `--lang en` 指定语言，默认跟随系统 locale。仅在明确执行安装时修改用户级资源，不复制整个 Agent 用户目录或上游插件仓库。
 
+本地 Skill 与 Pi 扩展现有独立版本号，可用 `node install.mjs list` 查看；升级直接允许覆盖，无版本目标提示后覆盖，降级警告并要求在终端输入 `yes`（不能用 `--yes` 绕过），所有修改仍先备份。同版本内容不同仍保留冲突保护。初始版本的 Git 依据与维护规则见[版本管理](docs/versions.zh-CN.md)。
+
 ## 配置
 
 - [AGENTS.md](AGENTS.md)：跨项目通用行为规范，不是本仓库的开发说明。

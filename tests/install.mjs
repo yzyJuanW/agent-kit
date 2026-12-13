@@ -332,5 +332,63 @@ try {
     assert.match(f.run(['restore', id, '--yes', '--lang', 'en']), /Completed: Restore/);
     assert.equal(fs.existsSync(path.join(f.home, '.codex/agent-kit-preferences.toml')), false, 'language does not affect backup compatibility');
   }
+  // Version policy is exercised through the real CLI, with all writes isolated.
+  for (const [id, relative, directory] of [
+    ['tmux', '.agents/skills/tmux', true],
+    ['skill-mentions', '.pi/agent/extensions/skill-mentions.ts', false],
+    ['cjk-bold-compat', '.pi/agent/extensions/cjk-bold-compat/index.ts', false],
+    ['table-borders', '.pi/agent/extensions/table-borders', true],
+  ]) {
+    for (const installed of [null, '0.0.99', '0.10.0', '1.0.0', 'broken']) {
+      const f = fixture();
+      if (id === 'table-borders') {
+        f.put('.pi/agent/settings.json', '{"packages":["npm:pi-better-render"]}');
+        f.put('.pi/agent/npm/node_modules/pi-better-render/src/pi/index.ts', 'entry');
+        f.put('.pi/agent/npm/node_modules/pi-better-render/src/core/render/table.ts', 'table');
+      }
+      const marker = directory ? `${relative}/VERSION` : relative;
+      if (directory) f.put(`${relative}/local-note`, 'local content');
+      const original = directory ? (installed || 'unused') + '\n' : `${installed ? `// @version ${installed}\n` : ''}// local content\n`;
+      if (!directory || installed) f.put(marker, original);
+      if (id === 'cjk-bold-compat') f.put('.pi/agent/extensions/cjk-bold-compat/README.md', 'old companion');
+      const args = ['install', id, '--lang=en'];
+      const preview = f.run([...args, '--dry-run'], installed === 'broken' ? 1 : 0);
+      assert.deepEqual(f.backups(), []);
+      if (installed === 'broken') {
+        assert.match(preview, /Invalid version format/);
+        f.run([...args, '--yes', '--replace'], 1);
+        assert.deepEqual(f.backups(), []);
+        continue;
+      }
+      if (installed === '0.10.0' || installed === '1.0.0') {
+        assert.match(preview, /WARNING: .* will downgrade/);
+        assert.match(f.run([...args, '--yes', '--replace'], 1), /require typing yes in a terminal/);
+        assert.deepEqual(f.backups(), []);
+        assert.equal(fs.readFileSync(path.join(f.home, marker), 'utf8'), original);
+        continue;
+      }
+      assert.match(preview, installed ? /upgrade/ : /unversioned/);
+      f.run([...args, '--yes']); // Neither upgrade nor adoption needs --replace.
+      const batch = f.backups()[0];
+      if (id === 'cjk-bold-compat') assert.notEqual(fs.readFileSync(path.join(f.home, '.pi/agent/extensions/cjk-bold-compat/README.md'), 'utf8'), 'old companion');
+      f.run([...args, '--yes']);
+      assert.equal(f.backups().length, 1, 'same version and content is a no-op');
+      f.run(['restore', batch, '--yes']);
+      if (!directory || installed) assert.equal(fs.readFileSync(path.join(f.home, marker), 'utf8'), original);
+      else assert.equal(fs.existsSync(path.join(f.home, marker)), false);
+      if (directory) assert.equal(fs.readFileSync(path.join(f.home, relative, 'local-note'), 'utf8'), 'local content');
+    }
+  }
+  {
+    const f = fixture();
+    const list = f.run(['list', '--lang=en']);
+    assert.match(list, /skill-mentions\t[^\n]+\t0\.2\.0/);
+    f.run(['install', 'skill-mentions', '--yes']);
+    const target = path.join(f.home, '.pi/agent/extensions/skill-mentions.ts');
+    fs.appendFileSync(target, '\n// local edit\n');
+    f.run(['install', 'skill-mentions', '--yes'], 1);
+    assert.equal(f.backups().length, 1, 'same-version local edits stay protected');
+    f.run(['install', 'skill-mentions', '--yes', '--replace']);
+  }
   console.log(`Installer checks passed (${checks} CLI invocations).`);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }

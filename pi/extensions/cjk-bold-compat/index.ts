@@ -1,3 +1,4 @@
+// @version 0.1.0
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Marked, type Token } from "@earendil-works/pi-tui";
 

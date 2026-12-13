@@ -1,3 +1,4 @@
+// @version 0.2.0
 import { stripFrontmatter, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";

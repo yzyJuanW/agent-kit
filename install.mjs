@@ -122,14 +122,50 @@ function packageName(source) {
 function configured(settings, source) {
   return (settings.packages || []).some(p => packageName(typeof p === 'string' ? p : p.source) === packageName(source));
 }
+// Versions travel with the resource: directories use VERSION; standalone TS
+// entries (including cjk-bold-compat's split install) use a first-line marker.
+// Never infer an installed version from this checkout or an install receipt.
+function resourceVersion(resource, directory) {
+  const marker = directory ? path.join(resource, 'VERSION') : resource;
+  let text;
+  try { text = fs.readFileSync(marker, 'utf8'); }
+  catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; }
+  const value = directory ? text.trim() : /^\/\/ @version (.*)$/.exec(text.split('\n', 1)[0])?.[1];
+  if (value === undefined) return null;
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) throw new Error(t(`版本格式无效：${marker}`, `Invalid version format: ${marker}`));
+  return value;
+}
+function compareVersions(a, b) {
+  const left = a.split('.').map(BigInt), right = b.split('.').map(BigInt);
+  for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
+  return 0;
+}
+function replacementPolicy(item, messages) {
+  const [src, dst] = item.links?.[0] || [];
+  if (!src || !(src.startsWith('skills/') || src.startsWith('pi/extensions/'))) return {};
+  const source = path.join(repo, src), target = path.join(home, dst);
+  const directory = fs.statSync(source).isDirectory();
+  const next = resourceVersion(source, directory);
+  if (!next) throw new Error(t(`源资源缺少版本：${src}`, `Source resource has no version: ${src}`));
+  if (!stat(target)) return {};
+  const current = resourceVersion(target, directory);
+  if (!current) {
+    messages.push(t(`${item.id}：目标没有版本号，将使用 ${next} 覆盖；原内容仍会备份。`, `${item.id}: target is unversioned; replacing with ${next}; original contents will be backed up.`));
+    return { allowReplacement: true };
+  }
+  const order = compareVersions(next, current);
+  if (order > 0) messages.push(t(`${item.id}：升级 ${current} → ${next}，允许覆盖（仍先备份）。`, `${item.id}: upgrade ${current} → ${next}; replacement allowed (backed up first).`));
+  if (order < 0) messages.push(t(`警告：${item.id} 将降级 ${current} → ${next}，可能丢失新功能或本地修改；必须输入 yes，--yes 和 --replace 不能跳过降级确认。`, `WARNING: ${item.id} will downgrade ${current} → ${next}; newer features or local edits may be lost. Type yes; --yes and --replace cannot bypass downgrade confirmation.`));
+  return { allowReplacement: order !== 0, downgrade: order < 0 };
+}
 function plan(items, link = false) {
   const actions = [], messages = [], errors = [];
-  const add = (target, after, label, merge = false) => {
+  const add = (target, after, label, merge = false, policy = {}) => {
     checkParents(target);
     const before = snapshot(target);
     if (before.type === 'directory' && ![path.join(home, '.agents/skills/tmux'), path.join(home, '.pi/agent/extensions/table-borders'), ...legacySkills].includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
     if (equal(before, after)) { messages.push(t(`一致，跳过：${label}`, `Unchanged, skipping: ${label}`)); return; }
-    actions.push({ target, before, after, label, conflict: !merge && before.type !== 'absent' });
+    actions.push({ target, before, after, label, conflict: !merge && !policy.allowReplacement && before.type !== 'absent', downgrade: !!policy.downgrade && before.type !== 'absent' });
   };
   for (const item of items) {
     try {
@@ -142,10 +178,12 @@ function plan(items, link = false) {
         }
         messages.push(t('table-borders：保留已安装的 pi-better-render，关闭其直接扩展入口，由补丁代为加载；不修改上游源码。', 'table-borders: keep the installed pi-better-render package, disable its direct extension entry, and load it through the patch; upstream source is unchanged.'));
       }
+      // One decision covers every resource file, including split extensions.
+      const policy = replacementPolicy(item, messages);
       for (const [src, dst] of [...(item.links || []), ...(item.id === 'eva-themes' ? item.copies : [])]) {
         const source = path.join(repo, src);
         fs.accessSync(source);
-        add(path.join(home, dst), link ? { type: 'link', target: source } : snapshot(source), `${item.label} (${link ? t('软链接', 'symlink') : t('复制', 'copy')})`);
+        add(path.join(home, dst), link ? { type: 'link', target: source } : snapshot(source), `${item.label} (${link ? t('软链接', 'symlink') : t('复制', 'copy')})`, false, policy);
         messages.push(link ? t(`${item.id}：软链接会跟随仓库更新，请勿移动仓库`, `${item.id}: symlinks track repository updates; do not move the repository`) : t(`${item.id}：复制后需重新安装以更新`, `${item.id}: reinstall to update copied resources`));
       }
       for (const [src, dst] of item.id === 'eva-themes' ? [] : item.copies || []) {
@@ -419,7 +457,15 @@ async function main() {
     return interactive('home', flags);
   }
   if (command === 'help') { usage(); return; }
-  if (command === 'list') { for (const i of catalog) console.log(`${i.id}\t${i.label}`); return; }
+  if (command === 'list') {
+    for (const i of catalog) {
+      const src = i.links?.[0]?.[0];
+      const version = src && (src.startsWith('skills/') || src.startsWith('pi/extensions/'))
+        ? resourceVersion(path.join(repo, src), fs.statSync(path.join(repo, src)).isDirectory()) : null;
+      console.log(`${i.id}\t${i.label}${version ? `\t${version}` : ''}`);
+    }
+    return;
+  }
   if (command === 'backups') {
     const batches = backupBatches();
     if (!batches.length) console.log(t('暂无备份', 'No backups yet'));
@@ -447,7 +493,9 @@ async function main() {
   if (flags.has('--dry-run') || command === 'doctor') return;
   if (!p.actions.length) { console.log(t('无需变更', 'No changes needed')); return; }
   if (p.actions.some(a => a.conflict) && !flags.has('--replace')) throw new Error(t('存在冲突。请先比较文件；确需替换时添加 --replace（仍会备份）。', 'Conflicts detected. Compare files first; use --replace only if replacement is intended (backups still apply).'));
-  if (!flags.has('--yes')) {
+  const downgrade = p.actions.some(a => a.downgrade);
+  if (downgrade && !process.stdin.isTTY) throw new Error(t('降级必须在终端输入 yes 确认；--yes 和 --replace 不能跳过。', 'Downgrades require typing yes in a terminal; --yes and --replace cannot bypass this.'));
+  if (downgrade || !flags.has('--yes')) {
     if (!process.stdin.isTTY) throw new Error(t('非交互执行需要 --yes；请先 --dry-run', 'Non-interactive execution requires --yes; preview with --dry-run first'));
     if ((await ask(t('确认以上变更及风险？输入 yes 执行：', 'Accept the changes and risks above? Type yes to proceed: '))).trim() !== 'yes') { console.log(t('已取消', 'Cancelled')); return; }
   }

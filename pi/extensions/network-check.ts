@@ -1,3 +1,4 @@
+// @version 0.1.1
 import type { ExtensionAPI, InputEvent } from "@earendil-works/pi-coding-agent";
 
 const RETRY = "重新检测";

@@ -23,7 +23,8 @@ class Terminal:
         self.master, slave = pty.openpty()
         self.original_flags = termios.tcgetattr(slave)[3]
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 45, 140, 0, 0))
-        env = {**os.environ, 'HOME': home, 'LC_ALL': 'C'}
+        env = {**os.environ, 'HOME': home, 'LC_ALL': 'C',
+               'PATH': str(Path(home) / 'bin') + os.pathsep + os.environ.get('PATH', '')}
         env.pop('PI_CODING_AGENT_DIR', None)
         self.process = subprocess.Popen([NODE, CLI, '--lang', 'en', *args], stdin=slave,
                                         stdout=slave, stderr=slave, env=env)
@@ -44,7 +45,12 @@ class Terminal:
             text = output.decode(errors='replace')
             if expected in text and not select.select([self.master], [], [], 0.1)[0]:
                 return text
-        raise AssertionError((expected, output.decode(errors='replace')))
+        # Explicit CLI commands may exit immediately after printing the result;
+        # EIO means the PTY closed, not that the expected output was missing.
+        text = output.decode(errors='replace')
+        if expected in text:
+            return text
+        raise AssertionError((expected, text))
 
     def send(self, keys, expected):
         os.write(self.master, keys.encode())
@@ -182,4 +188,57 @@ with tempfile.TemporaryDirectory(prefix='agent-kit-ui-') as home:
     finally:
         terminal.close()
 
-print('Installer terminal checks passed (navigation, tree selection, confirmation, install, restore, resize, terminal cleanup).')
+# Downgrades require a real typed yes, including with both bypass flags present.
+with tempfile.TemporaryDirectory(prefix='agent-kit-downgrade-') as home:
+    bin_dir = Path(home) / 'bin'
+    bin_dir.mkdir()
+    (bin_dir / 'pi').write_text('#!/bin/sh\nexit 0\n')
+    (bin_dir / 'pi').chmod(0o700)
+    target = Path(home) / '.pi/agent/extensions/skill-mentions.ts'
+    target.parent.mkdir(parents=True)
+    original = '// @version 99.0.0\n// installed newer version\n'
+    target.write_text(original)
+    for answer in ['no', 'yes']:
+        terminal = Terminal(home, 'install', 'skill-mentions', '--yes', '--replace')
+        try:
+            screen = terminal.screen('Type yes to proceed:')
+            assert 'WARNING:' in screen and 'will downgrade 99.0.0' in screen
+            assert target.read_text() == original
+            assert not (Path(home) / '.local').exists()
+            terminal.send(answer + '\r', 'Cancelled' if answer == 'no' else 'Completed:')
+            assert terminal.process.wait(timeout=5) == 0
+            if answer == 'no':
+                assert target.read_text() == original
+                assert not (Path(home) / '.local').exists()
+            else:
+                assert target.read_bytes() == (Path(CLI).parent / 'pi/extensions/skill-mentions.ts').read_bytes()
+        finally:
+            terminal.close()
+
+    # Restore intentionally ignores release ordering and restores the version too.
+    batch = next((Path(home) / '.local/state/agent-kit/backups').glob('*/manifest.json'))
+    subprocess.run([NODE, CLI, 'restore', batch.parent.name, '--yes'],
+                   env={**os.environ, 'HOME': home}, check=True, capture_output=True)
+    assert target.read_text() == original
+
+    # Menu uses the same warning and its ordinary typed confirmation, no conflict detour.
+    terminal = Terminal(home, 'install', '--yes', '--replace')
+    try:
+        screen = terminal.screen('Enter Preview')
+        rows = screen.split('\x1b[H')[-1].splitlines()[2:-2]
+        index = next(i for i, row in enumerate(rows) if 'Pi extension skill-mentions' in row)
+        terminal.send('\x1b[B' * index + ' ', '[✓] Pi extension skill-mentions')
+        terminal.send('\r', 'Installation mode')
+        screen = terminal.send('\r', 'Plan and checks')
+        assert 'WARNING:' in screen and 'will downgrade 99.0.0' in screen
+        terminal.send('\r', 'Type yes, then Enter.')
+        terminal.send('\x1b', 'Plan and checks')
+        assert target.read_text() == original
+        terminal.send('\r', 'Type yes, then Enter.')
+        terminal.send('yes\r', 'Press Enter to exit')
+        terminal.finish()
+        assert target.read_bytes() == (Path(CLI).parent / 'pi/extensions/skill-mentions.ts').read_bytes()
+    finally:
+        terminal.close()
+
+print('Installer terminal checks passed (navigation, selection, confirmation, install, restore, downgrade gates, resize, cleanup).')

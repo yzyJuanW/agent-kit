@@ -1,3 +1,4 @@
+// @version 0.2.0
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { execFile } from 'node:child_process';
 import { lstatSync, existsSync } from 'node:fs';

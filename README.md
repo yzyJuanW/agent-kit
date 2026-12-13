@@ -6,6 +6,8 @@ My personal agent kit: shared instructions, sanitized settings, skills, Pi exten
 
 See the [installation and usage guide](docs/guide.md) for setup, synchronization, and detailed workflows. Run `node install.mjs` for the [interactive installer](docs/installer.md) main menu: install through a selection tree, check the environment, or browse backups and restore, with conflict checks and backups before installation (macOS/Linux, Node.js 20+). Interactive installation offers backup and replacement for file conflicts, with no overwrite by default. Local skills, extensions, themes, and AGENTS.md are copied by default; choose symlinks in the menu or with `--link`. The same entry point supports Chinese and English via `--lang zh` or `--lang en`, defaulting to the system locale. User-level resources change only when you explicitly install; entire agent home directories or upstream plugin repositories are not copied.
 
+Local skills and Pi extensions have independent versions, shown by `node install.mjs list`. Upgrades allow replacement; unversioned targets get a note; downgrades warn and require typing `yes` in a terminal (`--yes` cannot bypass this). All mutations are still backed up, and same-version content differences remain conflicts. See [version management](docs/versions.md) for the Git-derived baseline and maintenance rules.
+
 ## Configuration
 
 - [AGENTS.md](AGENTS.md): shared behavior rules for use across projects, not development instructions for this repository.

@@ -1,3 +1,4 @@
+// @version 0.1.0
 /** Local sudo handoff. Password input goes directly to sudo, never through Pi UI/tool arguments. */
 import { spawnSync } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

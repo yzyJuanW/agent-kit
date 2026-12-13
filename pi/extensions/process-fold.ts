@@ -1,3 +1,4 @@
+// @version 0.1.1
 /**
  * Experimental display-only process folding. Load with `pi -e ./pi/extensions/process-fold.ts`.
  * Uses public renderer hooks only: no tool overrides or transcript edits.

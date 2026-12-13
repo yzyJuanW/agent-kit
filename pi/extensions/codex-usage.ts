@@ -1,3 +1,4 @@
+// @version 0.2.0
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export default function (pi: ExtensionAPI) {
