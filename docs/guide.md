@@ -38,7 +38,7 @@ Do not symlink the global settings file into this repository: Pi writes device a
 
 #### VS Code Agents sidebar
 
-Run `node install.mjs install pi-ade` to install the Pi reporter. Install the VS Code extension separately. See [Pi ADE](../vscode/pi-ade/README.md) for packaging, setup, verification and removal. Only local macOS/Linux integrated terminals are supported.
+Run `node install.mjs install pi-ade` to install the Pi reporter. Install the VS Code extension separately. See [Pi ADE](https://github.com/yzyJuanW/vscode-kit/blob/main/extensions/pi-ade/README.en.md) for packaging, setup, verification and removal. Only local macOS/Linux integrated terminals are supported.
 
 #### Blinking cursor in the VS Code terminal
 

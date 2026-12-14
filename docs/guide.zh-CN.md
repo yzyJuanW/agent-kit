@@ -38,7 +38,7 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 #### VS Code Agents 侧栏
 
-运行 `node install.mjs install pi-ade` 安装 Pi 端，另行安装 VS Code 扩展。两端安装、打包、验收和撤销见 [Pi ADE](../vscode/pi-ade/README.md)。仅支持本机 macOS/Linux 集成终端。
+运行 `node install.mjs install pi-ade` 安装 Pi 端，另行安装 VS Code 扩展。两端安装、打包、验收和撤销见 [Pi ADE](https://github.com/yzyJuanW/vscode-kit/blob/main/extensions/pi-ade/README.zh-CN.md)。仅支持本机 macOS/Linux 集成终端。
 
 #### VS Code 终端光标闪烁
 

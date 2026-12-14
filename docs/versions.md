@@ -8,7 +8,7 @@ Repository-maintained skills and Pi extensions have independent `major.minor.pat
 
 - Directory resources (currently `skills/tmux` and `pi/extensions/table-borders`): a root `VERSION` file.
 - Single-file extensions: a first-line `// @version X.Y.Z` marker. For `cjk-bold-compat`, the marker in `index.ts` also covers the accompanying `README.md`.
-- VS Code extensions retain `package.json` as their sole version source. The `vscode/pi-ade` copy in this repository keeps its existing `0.2.0`; it does not claim the newer version in the separate `vscode-kit` repository. VSIX / VS Code manages it, outside `install.mjs` replacement rules.
+- The Pi ADE VS Code extension is versioned in `vscode-kit/extensions/pi-ade/package.json` and managed by VS Code, outside `install.mjs` replacement rules.
 - Pi/npm continues to manage third-party package versions. Themes, preferences, and AGENTS.md are outside this versioning scope.
 
 Update the component's version source in the same change as behavior updates. Installation does not require Git, and versions are not automatically incremented by commit count. `node install.mjs list` shows installable local skill / Pi extension versions. Versions declare release order, not content integrity: upgrades and adoption of unversioned resources overwrite local edits, with backups first. Same-version content differences remain conflicts.
@@ -31,7 +31,6 @@ These are retrospective labels, not claims that these versions were previously p
 | codex-fast | 0.1.0 | `827f9e8` initial |
 | table-borders | 0.1.0 | `d12231e` initial |
 | pi-ade (Pi side) | 0.2.0 | `496532c` initial; `702360f` waiting-state fix (0.1.1); `4d346e2` session name and active codemode reporting |
-| pi-ade (repository VS Code copy) | 0.2.0 (existing value retained) | `496532c` initial; `702360f` fixes; `c81b39f` native session indicators and related updates already use 0.2.0; `446b44f` welcome text retains it |
 
 ## Installation policy
 

@@ -24,7 +24,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## Pi 扩展
 
-- [Pi ADE](vscode/pi-ade)：在 VS Code 的 Agents 侧栏和状态栏跟踪本窗口集成终端里的本机 Pi。用 `node install.mjs install pi-ade` 安装 Pi 端，另装 VSIX；安装、限制与撤销见扩展说明。
+- [Pi ADE](https://github.com/yzyJuanW/vscode-kit/blob/main/extensions/pi-ade/README.zh-CN.md)：在 VS Code 的 Agents 侧栏和状态栏跟踪本窗口集成终端里的本机 Pi。用 `node install.mjs install pi-ade` 安装 Pi 端，另装 VSIX；安装、限制与撤销见扩展说明。
 
 扩展位于 [pi/extensions/](pi/extensions)。
 
@@ -55,7 +55,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 ## 验证
 
-- Pi ADE（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）：从本仓库根目录运行 `node --test tests/pi-ade.mjs`，回归会话状态、本地真实连接、终端隔离与重连，以及出站元数据和隐私。完整链路另跑 `PI_ADE_VSCODE_ROOT=/绝对路径/vscode-kit node --test tests/pi-ade/communication.mjs`（默认同级 `vscode-kit`），加载指定仓库的真实接收端，验证旧五字段快照及新增名称/模式。记录两仓版本，不能把旧 `vscode/pi-ade` 副本的测试当作新版验收；本仓库根级 Pi ADE 类型/实窗脚本同样面向旧副本。0.3.0 的类型、隔离界面和 VSIX 验证从选定 `vscode-kit` 仓库运行，见其 `extensions/pi-ade/README.zh-CN.md`（[English](../vscode-kit/extensions/pi-ade/README.md)）。先升级 VS Code 扩展，再升级 Pi 端；新接收端仍接受旧 `pid/id/cwd/phase/since` 快照。界面跟随 Code 语言。每窗口首次显示 Agents 前仅状态栏提醒，之后活动栏角标也跟随等待与未读总数更新。
+- Pi ADE（macOS/Linux，需支持 TypeScript 类型擦除的 Node.js）：运行 `node --test tests/pi-ade.mjs` 检查出站元数据和隐私，运行 `bash tests/pi-ade-typecheck.sh` 检查 Pi 端类型（非 npm 全局安装时设置 `PI_PACKAGE_ROOT`）。运行 `PI_ADE_VSCODE_ROOT=/绝对路径/vscode-kit node --test tests/pi-ade/communication.mjs` 加载真实接收端（默认同级 `vscode-kit`），验证终端隔离、重连和快照兼容性。记录两仓版本。VS Code 端的类型、界面和 VSIX 验证在 `vscode-kit` 中运行。先升级 VS Code 扩展，再升级 Pi 端；新接收端仍接受旧 `pid/id/cwd/phase/since` 快照。界面跟随 Code 语言。每窗口首次显示 Agents 前仅状态栏提醒，之后活动栏角标也跟随等待与未读总数更新。
 
 - `node tests/cjk-bold-compat.mjs`：验证中文加粗修复、受保护内容、流式前缀与幂等性；需要全局 Pi 或 `PI_PACKAGE_ROOT`。设置 `PI_BETTER_RENDER_ROOT` 可额外验证 pi-better-render 集成。
 

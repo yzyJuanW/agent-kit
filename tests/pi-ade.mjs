@@ -5,54 +5,10 @@ import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import report from '../pi/extensions/pi-ade.ts';
-import { Sessions } from '../vscode/pi-ade/sessions.js';
 
-// Standalone: node --test tests/pi-ade.mjs (legacy session regressions + outbound wire).
+// Standalone: node --test tests/pi-ade.mjs (Pi reporter).
 // Shipping receiver: PI_ADE_VSCODE_ROOT=/absolute/path/to/vscode-kit node --test tests/pi-ade/communication.mjs
 const id = '0182a987-58b6-73d2-a194-f8d31512cdef';
-
-test('settled stays unread until explicitly opened, waiting cannot be dismissed', () => {
-  const sessions = new Sessions();
-  const terminal = {};
-  const update = phase => sessions.update(terminal, { pid: 1234, id, cwd: '/work/foo', phase, since: 100 });
-  const current = () => sessions.list()[0];
-  update('working');
-  assert.equal(current().phase, 'working');
-  update('waiting');
-  sessions.read(terminal);
-  assert.equal(current().phase, 'waiting');
-  update('working');
-  update('ended');
-  assert.equal(current().phase, 'ended');
-  sessions.read(terminal, 200);
-  assert.equal(current().phase, 'idle');
-  assert.equal(current().since, 200);
-  sessions.disconnect(terminal);
-  update('ended');
-  assert.equal(current().phase, 'idle');
-  sessions.remove(terminal);
-  update('ended');
-  assert.equal(current().phase, 'ended');
-});
-
-test('local labels follow updates but not a replacement or closed session', () => {
-  const sessions = new Sessions();
-  const t = {};
-  const update = id => sessions.update(t, { pid: 1234, id, cwd: '/work/foo', phase: 'idle', since: 100 });
-  update(id);
-  assert.equal(sessions.list()[0].label, 'foo · 12cdef');
-  sessions.rename(t, 'review');
-  update(id);
-  assert.equal(sessions.list()[0].label, 'review');
-  sessions.disconnect(t);
-  assert.equal(sessions.list().length, 0);
-  update(id);
-  assert.equal(sessions.list()[0].label, 'review');
-  update(id.slice(0, -6) + '654321');
-  assert.equal(sessions.list()[0].label, 'foo · 654321');
-  sessions.remove(t);
-  assert.deepEqual(sessions.list(), []);
-});
 
 test('Pi publishes only snapshot fields and refreshes the name without changing phase', { timeout: 6000 }, async t => {
   const dir = `/tmp/pi-ade-${process.getuid()}`;

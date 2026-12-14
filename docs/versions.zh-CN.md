@@ -8,7 +8,7 @@
 
 - 目录资源（目前为 `skills/tmux`、`pi/extensions/table-borders`）：根目录 `VERSION` 文件。
 - 单文件扩展：首行 `// @version X.Y.Z`；`cjk-bold-compat` 的版本位于 `index.ts` 首行，涵盖一起安装的 `README.md`。
-- VS Code 扩展沿用自身 `package.json` 的 `version`，不增加第二份版本源；当前仓库的 `vscode/pi-ade` 副本保留 `0.2.0`，不冒充另一个 `vscode-kit` 仓库中的新版。它由 VSIX / VS Code 管理，不在 `install.mjs` 的覆盖范围。
+- Pi ADE 的 VS Code 扩展版本记录在 `vscode-kit/extensions/pi-ade/package.json`，由 VS Code 管理，不在 `install.mjs` 的覆盖范围。
 - 第三方包继续由 Pi/npm 管理版本；主题、偏好和 AGENTS.md 不属于本次版本管理范围。
 
 修改组件行为时，同一次变更更新其版本源；无需依赖 Git 才能安装，也不按提交数自动累加。`node install.mjs list` 显示可安装的本地 Skill / Pi 扩展版本。版本只表示声明的发布顺序，不证明内容未经修改；升级或接管无版本资源会覆盖本地修改，但会先备份。同版本内容不同仍按冲突处理。
@@ -31,7 +31,6 @@
 | codex-fast | 0.1.0 | `827f9e8` 初始 |
 | table-borders | 0.1.0 | `d12231e` 初始 |
 | pi-ade（Pi 端） | 0.2.0 | `496532c` 初始；`702360f` 等待状态修复（0.1.1）；`4d346e2` 增加会话名称与当前 codemode 上报 |
-| pi-ade（仓库内 VS Code 副本） | 0.2.0（保留已有值） | `496532c` 初始；`702360f` 修复；`c81b39f` 原生会话指示器等升级时已有 0.2.0；`446b44f` 欢迎说明更新保持原版本 |
 
 ## 安装时的版本判定
 
