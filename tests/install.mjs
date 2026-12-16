@@ -175,6 +175,7 @@ try {
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
     f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);
     const id = f.backups()[0];
+    assert.equal(fs.existsSync(path.join(f.home, '.pi/agent/themes/eva-mist.json')), true);
     assert.equal(fs.lstatSync(path.join(f.home, '.agents/skills/tmux')).isDirectory(), true);
     assert.equal(fs.existsSync(path.join(f.home, '.codex/config.toml')), false);
     f.run(['install', 'tmux', 'eva-themes', 'eva-light', 'codex-snippet', '--yes']);

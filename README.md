@@ -51,6 +51,7 @@ Extensions live in [pi/extensions/](pi/extensions).
 Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.com/fisheva/Eva-Theme)'s syntax palette on top of Pi's built-in themes, with text contrast adjustments, rather than being full ports. See [provenance and adaptation](pi/themes/UPSTREAM.md) for color mappings, terminal background requirements, and licensing.
 
 - [eva-light.json](pi/themes/eva-light.json): light theme, used by default.
+- [eva-mist.json](pi/themes/eva-mist.json): light theme with blue prompts and gray-teal code blocks in pi-better-render.
 - [eva-dark.json](pi/themes/eva-dark.json): dark theme.
 
 ## Verification

@@ -139,10 +139,10 @@ node install.mjs install desktop-notify
 
 ```bash
 mkdir -p "$HOME/.pi/agent/themes"
-cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
+cp -i pi/themes/eva-light.json pi/themes/eva-mist.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
 ```
 
-同步主题后再合并 `pi/settings.json` 的 `theme` 设置，默认是 `eva-light`。执行 `/reload`，通过 `/settings` → Theme 在 `eva-light` 和 `eva-dark` 之间切换。若希望跟随终端明暗自动切换，将 `theme` 设为 `"eva-light/eva-dark"`。Pi 主题不会更改终端本身的背景色，终端也需选择对应的浅色或深色配色。
+同步主题后再合并 `pi/settings.json` 的 `theme` 设置，默认是 `eva-light`。执行 `/reload`，通过 `/settings` → Theme 选择 `eva-light`、`eva-mist`（柔和墨蓝，灰青绿代码底色）或 `eva-dark`。若希望跟随终端明暗自动切换，将 `theme` 设为 `"eva-light/eva-dark"`。Pi 主题不会更改终端本身的背景色，终端也需选择对应的浅色或深色配色。
 
 ### Codex
 

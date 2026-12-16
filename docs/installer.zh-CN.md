@@ -71,7 +71,7 @@ node install.mjs restore <批次ID>
 | `tmux` | 复制完整目录（或软链接）到 `~/.agents/skills/tmux`，将 `~/.pi/agent/skills/tmux`、`~/.codex/skills/tmux` 的重复安装列为迁移冲突；授权后先安装统一目录，再备份并移除旧位置。使用仓库版本，不合并旧修改；恢复会还原旧位置 |
 | `tmux-pick`、`skill-mentions`、`codex-usage`、`codex-fast`、`desktop-notify`、`pi-ade`（仅 Pi 端） | 复制（或软链接）到 `~/.pi/agent/extensions/` |
 | `table-borders`（实验） | 复制完整补丁目录（或软链接）到 `~/.pi/agent/extensions/table-borders`，备份并将已安装的 pi-better-render 的 `extensions` 设为 `[]`，由补丁代为加载；保留版本固定和其他字段，不修改上游源码 |
-| `eva-themes` | 复制（或软链接）两个主题到 `~/.pi/agent/themes/`，不启用 |
+| `eva-themes` | 复制（或软链接）三个主题到 `~/.pi/agent/themes/`，不启用 |
 | `eva-light` | 合并 `theme` 设置，要求主题已存在或同时选择 `eva-themes` |
 | `pi-ui` | 合并 `hideThinkingBlock`、`showHardwareCursor` |
 | `pi-model` | 合并 `defaultProvider`、`defaultModel`，不会验证账号/模型可用性 |

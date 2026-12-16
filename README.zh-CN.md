@@ -51,6 +51,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，按 [Eva Theme](https://github.com/fisheva/Eva-Theme) 的语法配色适配，并调整文字对比度，并非完整移植。颜色映射、终端背景要求和许可见[来源与适配](pi/themes/UPSTREAM.md)。
 
 - [eva-light.json](pi/themes/eva-light.json)：浅色主题，默认使用。
+- [eva-mist.json](pi/themes/eva-mist.json)：柔和墨蓝浅色主题，雾蓝提问底色、灰青绿代码底色（pi-better-render）。
 - [eva-dark.json](pi/themes/eva-dark.json)：深色主题。
 
 ## 验证

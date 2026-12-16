@@ -24,18 +24,18 @@ function contrast(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-for (const mode of ['dark', 'light']) {
+for (const mode of ['dark', 'light', 'mist']) {
   const path = fileURLToPath(new URL(`../pi/themes/eva-${mode}.json`, import.meta.url));
   const json = JSON.parse(readFileSync(path, 'utf8'));
   const theme = loadThemeFromPath(path, 'truecolor');
   assert.equal(theme.name, `eva-${mode}`);
-  assert.equal(theme.appearance, mode);
+  assert.equal(theme.appearance, mode === 'dark' ? 'dark' : 'light');
   const c = theme.colors;
   const [r, g, b] = json.export.pageBg.slice(1).match(/../g).map(v => parseInt(v, 16));
   const page = { r, g, b };
   const backgrounds = { page, ...Object.fromEntries(Object.entries(c).filter(([key]) => key.endsWith('Bg'))) };
   const foregrounds = Object.keys(c).filter(key => key.startsWith('syntax') ||
-    ['text', 'muted', 'mdHeading', 'mdLink', 'mdCode', 'mdCodeBlock'].includes(key));
+    ['text', 'userMessageText', 'muted', 'mdHeading', 'mdLink', 'mdCode', 'mdCodeBlock'].includes(key));
   for (const fg of foregrounds) {
     for (const [bg, color] of Object.entries(backgrounds)) {
       const ratio = contrast(c[fg], color);

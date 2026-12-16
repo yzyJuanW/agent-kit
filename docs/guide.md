@@ -139,10 +139,10 @@ Check for existing files with the same names first; compare and back them up bef
 
 ```bash
 mkdir -p "$HOME/.pi/agent/themes"
-cp -i pi/themes/eva-light.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
+cp -i pi/themes/eva-light.json pi/themes/eva-mist.json pi/themes/eva-dark.json "$HOME/.pi/agent/themes/"
 ```
 
-Install the themes before merging the `theme` setting from `pi/settings.json`, which defaults to `eva-light`. Run `/reload`, then use `/settings` → Theme to switch between `eva-light` and `eva-dark`. To follow the terminal's light/dark appearance automatically, set `theme` to `"eva-light/eva-dark"`. Pi themes do not change the terminal's own background; choose a matching light or dark terminal palette as well.
+Install the themes before merging the `theme` setting from `pi/settings.json`, which defaults to `eva-light`. Run `/reload`, then use `/settings` → Theme to select `eva-light`, `eva-mist` or `eva-dark`. To follow the terminal's light/dark appearance automatically, set `theme` to `"eva-light/eva-dark"`. Pi themes do not change the terminal's own background; choose a matching light or dark terminal palette as well.
 
 ### Codex
 

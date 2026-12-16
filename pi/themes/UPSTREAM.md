@@ -5,6 +5,10 @@
 - Sources / 来源: `VSCode/themes/Eva-Dark.json`, `VSCode/themes/Eva-Light.json`
 - License / 许可: upstream `VSCode/LICENSE.txt`, reproduced below / 全文保留于下方。
 
+Eva Mist is a custom Eva Light variant for the same `#EBEEF5` terminal background. It pairs blue prompts with gray-teal code blocks (`#DFEAE8`) in pi-better-render, which shares `toolPendingBg` with pending tools. The mappings below describe Eva Light and Eva Dark.
+
+Eva Mist（柔和墨蓝）基于 Eva Light，沿用 `#EBEEF5` 终端背景。提问用雾蓝底，pi-better-render 代码块与执行中的工具共用灰青绿底（`toolPendingBg`，`#DFEAE8`）。下文配色映射针对 Eva Light 和 Eva Dark。
+
 These are Pi adaptations, not full VS Code ports. Pi exposes one color per syntax role, so language-specific TextMate rules and font styles cannot be transferred one-to-one. Existing Pi message/tool backgrounds and status colors are retained.
 
 这是 Pi 适配版，不是 VS Code 主题的完整移植。Pi 每类语法只有一个颜色，无法逐一移植各语言的 TextMate 规则和字体样式；保留现有 Pi 消息、工具背景及状态色。
@@ -25,9 +29,9 @@ For readability, some source colors are mixed toward white (dark theme) or black
 
 为保证可读性，部分上游颜色向白色（深色主题）或黑色（浅色主题）混合，保留原有色系。注释使用清晰的次要文字色，不照搬原版较淡的注释色。未高亮代码使用正文色，不再整块显示为绿色。浅色主题加深思考等级边框，保留 Pi 的等级渐变。
 
-`node tests/themes.mjs` validates both themes with the installed Pi schema and color resolver. Body/secondary text, syntax colors, headings, links and inline code must reach 4.5:1 against the reference page and message/tool/selection/search backgrounds; thinking borders must reach 3:1 against the reference page. This is not a claim that every UI token meets those thresholds.
+`node tests/themes.mjs` validates all three themes with the installed Pi schema and color resolver. Body/secondary text, syntax colors, headings, links and inline code must reach 4.5:1 against the reference page and message/tool/selection/search backgrounds; thinking borders must reach 3:1 against the reference page. This is not a claim that every UI token meets those thresholds.
 
-`node tests/themes.mjs` 使用已安装 Pi 的 schema 和颜色解析器验证两个主题。正文、次要文字、语法色、标题、链接和行内代码在参考页面及消息、工具、选中、搜索背景上的对比度须达到 4.5:1；思考边框在参考页面上须达到 3:1。这不代表所有 UI 颜色均达到这些阈值。
+`node tests/themes.mjs` 使用已安装 Pi 的 schema 和颜色解析器验证三个主题。正文、次要文字、语法色、标题、链接和行内代码在参考页面及消息、工具、选中、搜索背景上的对比度须达到 4.5:1；思考边框在参考页面上须达到 3:1。这不代表所有 UI 颜色均达到这些阈值。
 
 **Terminal background / 终端背景:** Pi themes do not set the terminal's global background. Use `#282C34` for Eva Dark and `#EBEEF5` for Eva Light; these are also the HTML export page backgrounds. Other terminal backgrounds and 256-color approximation may change actual contrast. Visual verification is still needed.
 
