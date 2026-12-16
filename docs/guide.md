@@ -36,6 +36,20 @@ Merge the desired keys from `pi/settings.json` into `~/.pi/agent/settings.json`,
 
 Do not symlink the global settings file into this repository: Pi writes device and update state to it. This repository stores configuration inputs, not runtime state. Package versions are currently unpinned; pin versions you have actually verified when reproducibility becomes necessary. The configured model and provider must be available on the target machine; configure authentication separately.
 
+#### Thinking effort shortcuts
+
+Run `node install.mjs install thinking-down` to install reverse cycling. Manually merge the desired keys from [pi/keybindings.json](../pi/keybindings.json) into `~/.pi/agent/keybindings.json`, preserving unrelated bindings. The installer installs only the extension, not the keybinding file. For bidirectional thinking controls alone, merge:
+
+```json
+{
+  "app.thinking.cycle": "alt+="
+}
+```
+
+After `/reload`, `Alt+=` raises effort using Pi's native action, and `Alt+-` lowers it through the extension. Both directions wrap through the levels supported by the current model. The setting replaces the default `Shift+Tab` binding without a separate unbind. Press `Alt+=` on the plus/equal key without Shift. Non-reasoning models show an informational notice.
+
+The complete configuration also disables the external-editor shortcut and fullscreen search-next shortcuts, and changes dequeue to `Alt+Q`; these are independent, optional preferences. Inspect bindings with `/hotkeys` and manually verify both directions and wrapping in your terminal.
+
 #### VS Code Agents sidebar
 
 Run `node install.mjs install pi-ade` to install the Pi reporter. Install the VS Code extension separately. See [Pi ADE](https://github.com/yzyJuanW/vscode-kit/blob/main/extensions/pi-ade/README.en.md) for packaging, setup, verification and removal. Only local macOS/Linux integrated terminals are supported.

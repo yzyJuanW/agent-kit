@@ -1,0 +1,6 @@
+{
+  "app.editor.external": [],
+  "app.thinking.cycle": "alt+=",
+  "app.message.dequeue": "alt+q",
+  "tui.altScreen.searchNext": []
+}

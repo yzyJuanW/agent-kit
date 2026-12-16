@@ -36,6 +36,20 @@ ln -s "$REPO/skills/tmux" "$HOME/.agents/skills/tmux"
 
 不要把全局 settings 文件软链接到本仓库：Pi 会向其写入设备和更新状态。这里保存的是配置输入，不是运行状态。包暂未锁版本；需要复现特定版本时再固定实际验证过的版本。模型名称及 provider 必须在目标机器可用；认证单独配置。
 
+#### 思考强度快捷键
+
+运行 `node install.mjs install thinking-down` 安装反向切换扩展。将 [pi/keybindings.json](../pi/keybindings.json) 中需要的键手动合并到 `~/.pi/agent/keybindings.json`，保留其他已有绑定；安装器只安装扩展，不修改快捷键文件。仅需双向思考切换时，合并：
+
+```json
+{
+  "app.thinking.cycle": "alt+="
+}
+```
+
+执行 `/reload` 后，`Alt+=` 使用 Pi 原生功能上调一档，`Alt+-` 通过扩展下调一档，两个方向均循环并遵循当前模型支持的档位。上面的配置替换默认的 `Shift+Tab`，不需要另外解绑；加号所在键直接按 `Alt+=`，无需 Shift。不支持思考的模型会提示无法调整。
+
+完整配置还禁用了外部编辑器快捷键与全屏搜索的“下一个匹配”快捷键，并将恢复排队消息改为 `Alt+Q`；这些是独立偏好，可按需选择。通过 `/hotkeys` 查看绑定，并在实际终端人工验证两向切换和循环。
+
 #### VS Code Agents 侧栏
 
 运行 `node install.mjs install pi-ade` 安装 Pi 端，另行安装 VS Code 扩展。两端安装、打包、验收和撤销见 [Pi ADE](https://github.com/yzyJuanW/vscode-kit/blob/main/extensions/pi-ade/README.zh-CN.md)。仅支持本机 macOS/Linux 集成终端。

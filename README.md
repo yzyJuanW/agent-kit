@@ -12,6 +12,7 @@ Local skills and Pi extensions have independent versions, shown by `node install
 
 - [AGENTS.md](AGENTS.md): shared behavior rules for use across projects, not development instructions for this repository.
 - [pi/settings.json](pi/settings.json): personal Pi preferences and third-party package declarations; Pi installs and manages third-party plugins.
+- [pi/keybindings.json](pi/keybindings.json): Pi shortcuts for manual merging into user configuration; `Alt+=` raises thinking effort, paired with the extension below for `Alt+-` to lower it, replacing the original `Shift+Tab` binding.
 - [codex/config.toml.example](codex/config.toml.example): manually selected Codex preferences, not a complete configuration backup.
 
 Authentication data, secrets, sessions, caches, databases, terminal captures, device identifiers, and machine-specific project settings stay outside this repository. Always review changes before committing.
@@ -46,6 +47,8 @@ Extensions live in [pi/extensions/](pi/extensions).
 
 - [codex-fast.ts](pi/extensions/codex-fast.ts): use `/fast on|off|status` to toggle session-local Codex Fast requests. Adds `service_tier: "priority"` only to `openai-codex` requests without changing the model or reasoning effort. Off by default and reset on new sessions or `/reload`; `requested` does not confirm server-side acceleration, and Fast may consume subscription quota faster. Install with `node install.mjs install codex-fast`, then run `/reload` and `/fast on` in Pi.
 
+- [thinking-down.ts](pi/extensions/thinking-down.ts): `Alt+-` lowers thinking effort, wrapping from the lowest to the highest level supported by the current model. Run `node install.mjs install thinking-down`, merge the upward shortcut as described in the [guide](docs/guide.md#thinking-effort-shortcuts), then `/reload`.
+
 ## Themes
 
 Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.com/fisheva/Eva-Theme)'s syntax palette on top of Pi's built-in themes, with text contrast adjustments, rather than being full ports. See [provenance and adaptation](pi/themes/UPSTREAM.md) for color mappings, terminal background requirements, and licensing.
@@ -71,6 +74,8 @@ Themes live in [pi/themes/](pi/themes). They adapt [Eva Theme](https://github.co
 - `node tests/desktop-notify.mjs`: simulate both platforms to check notification arguments, timing, cancellation, and errors; requires Node.js with TypeScript stripping support and sends no real notifications.
 
 - `node tests/codex-fast.mjs`: check Fast commands, request parameters, provider isolation, and session resets offline; requires Node.js with TypeScript stripping support and makes no external model calls.
+
+- `node tests/thinking-down.mjs`: check shortcut configuration, reverse cycling, model-specific levels, and non-reasoning models; requires globally installed Pi or `PI_PACKAGE_ROOT`, without external model calls.
 
 - `node tests/install.mjs`: test installation, backup, and recovery in isolated HOME directories, without network access or real global configuration changes.
 - `python3 tests/install-ui-pty.py`: test menus, tree selection, back navigation, and installation/recovery through a pseudo-terminal; requires Python 3 and also uses an isolated HOME.

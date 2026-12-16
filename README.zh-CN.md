@@ -12,6 +12,7 @@
 
 - [AGENTS.md](AGENTS.md)：跨项目通用行为规范，不是本仓库的开发说明。
 - [pi/settings.json](pi/settings.json)：Pi 个人偏好与第三方包声明；第三方插件由 Pi 安装管理。
+- [pi/keybindings.json](pi/keybindings.json)：Pi 快捷键配置，需手动合并到用户配置；`Alt+=` 上调思考强度，配合下方扩展用 `Alt+-` 下调，解除原 `Shift+Tab` 绑定。
 - [codex/config.toml.example](codex/config.toml.example)：人工挑选的 Codex 配置偏好，不是完整配置备份。
 
 不保存认证、密钥、会话、缓存、数据库、终端捕获、设备标识或机器专属项目配置；提交前仍需检查差异。
@@ -46,6 +47,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 
 - [codex-fast.ts](pi/extensions/codex-fast.ts)：用 `/fast on|off|status` 切换当前会话的 Codex Fast 请求，仅向 `openai-codex` 请求添加 `service_tier: "priority"`，不改变模型或思考强度。默认关闭，新会话或 `/reload` 后重置；`requested` 仅表示已请求，不保证服务端加速，可能更快消耗订阅额度。运行 `node install.mjs install codex-fast` 安装，再在 Pi 中执行 `/reload` 和 `/fast on`。
 
+- [thinking-down.ts](pi/extensions/thinking-down.ts)：`Alt+-` 降低一档思考强度，最低档循环到最高档，自动适配当前模型支持的档位。运行 `node install.mjs install thinking-down`，并按[指南](docs/guide.zh-CN.md#思考强度快捷键)合并上调快捷键后 `/reload`。
+
 ## 主题
 
 主题位于 [pi/themes/](pi/themes)，以 Pi 内置主题为基础，按 [Eva Theme](https://github.com/fisheva/Eva-Theme) 的语法配色适配，并调整文字对比度，并非完整移植。颜色映射、终端背景要求和许可见[来源与适配](pi/themes/UPSTREAM.md)。
@@ -71,6 +74,8 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - `node tests/desktop-notify.mjs`：模拟两种系统，验证通知参数、耗时阈值、取消与错误提示；需要支持 TypeScript 类型擦除的 Node.js，不发送真实通知。
 
 - `node tests/codex-fast.mjs`：离线验证 Fast 指令、请求参数、提供商隔离和会话重置；需要支持 TypeScript 类型擦除的 Node.js，不调用外部模型。
+
+- `node tests/thinking-down.mjs`：验证快捷键配置、反向循环、模型档位适配及不支持思考的模型；需要全局 Pi 或 `PI_PACKAGE_ROOT`，不调用外部模型。
 
 - `node tests/install.mjs`：在隔离 HOME 中验证安装、备份和恢复，不访问网络或真实全局配置。
 - `python3 tests/install-ui-pty.py`：通过伪终端验证菜单、树状选择、返回和安装/恢复流程，需要 Python 3，同样使用隔离 HOME。
