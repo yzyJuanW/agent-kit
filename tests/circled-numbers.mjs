@@ -9,6 +9,8 @@ extension({ registerMarkdownTransformer(fn, options) {
 const sample = '## 节点 ⑧ 进入 onConfigSlaves()\n```text\n① 创建 DeviceFactory\n  ↓\n② composeBuiltInDeviceApplication(...)\n```';
 const expected = sample.replace('⑧', '(8)').replace('①', '(1)').replace('②', '(2)');
 assert.equal(transform(sample), expected);
+assert.equal(transform('## 节点⑧：进入\n### ①创建\n**⑩** 保存'),
+  '## 节点(8)：进入\n### (1)创建\n**(10)** 保存');
 assert.equal(transform('⓪ ⑨ ⑩ ⑳'), '(0) (9) (10) (20)');
 const literal = 'const a = "①"; `②` [link](https://example.org/③)';
 assert.equal(transform(literal), literal);
