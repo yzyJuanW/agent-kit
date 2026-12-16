@@ -40,6 +40,7 @@ Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式
 - [network-check.ts](pi/extensions/network-check.ts)：每次交互式提交前检查当前模型服务的连通性；2 秒超时或连接失败时，可重试、本次跳过或取消并恢复输入，不自动重发。覆盖所有提供方，不检查鉴权或服务健康；[安装与限制](docs/guide.zh-CN.md#发送前网络检查)。
 
 - [cjk-bold-compat](pi/extensions/cjk-bold-compat)：修复 pi-better-render 中 `**标题：**正文` 的中文加粗显示，仅处理助手正文的显示副本，不改原始消息或模型上下文。运行 `node install.mjs install cjk-bold-compat` 后 `/reload`；需要 Pi 的 `registerMarkdownTransformer` 接口，范围与限制见插件说明。
+- [circled-numbers](pi/extensions/circled-numbers.ts)：将助手回复中独立的 ⓪–⑳ 显示为 `(0)`–`(20)`，避免字符被截断。仅匹配两侧为空白或文本边界的编号，包含代码块，复制代码时可能带入替换结果。运行 `node install.mjs install circled-numbers` 后 `/reload`。
 
 - [table-borders](pi/extensions/table-borders)（本机实验）：通过内存补丁为 pi-better-render 的正文记录增加横线，保留竖线与单元格换行，不改上游安装文件。先安装 pi-better-render，再运行 `node install.mjs install table-borders`；安装器会备份并关闭原包直接入口，由补丁代为加载，随后 `/reload`。试用、撤销与限制见插件说明。
 
