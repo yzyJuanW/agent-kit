@@ -22,7 +22,7 @@ These are retrospective labels, not claims that these versions were previously p
 | tmux skill | 0.2.0 | `33684d9` initial; `ec8951c` adds handling of locally selected pane targets |
 | tmux-pick | 0.2.0 | `ec8951c` initial; `2e9698e` attaches targets on submission |
 | skill-mentions | 0.2.0 | `0774223` initial; `09f2d56` multiple skill references |
-| codex-usage | 0.2.0 | `0f30655` initial; `f636628` hide and refresh commands |
+| codex-usage | 0.3.0 | `0f30655` initial; `f636628` hide and refresh commands; automatic refresh after replies |
 | desktop-notify | 0.2.0 | `d54ef6c` initial; `45fe56b` byte-hint fix (0.1.1); `540bd28` task summaries |
 | sudo-terminal | 0.1.0 | `f6a029b` initial |
 | network-check | 0.1.1 | `7a540f6` initial; `ed71203` timeout adjusted from 2 to 5 seconds |

@@ -1,4 +1,4 @@
-// @version 0.2.0
+// @version 0.3.0
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export default function (pi: ExtensionAPI) {
@@ -69,5 +69,9 @@ export default function (pi: ExtensionAPI) {
     timer = setInterval(() => void refresh(ctx), 5 * 60 * 1000);
   });
   pi.on("model_select", async (_event, ctx) => { void refresh(ctx); });
+  pi.on("agent_settled", (event, ctx) => {
+    // A query started before the reply may not include its usage.
+    if (!event.aborted) void refresh(ctx, true);
+  });
   pi.on("session_shutdown", () => { generation++; if (timer) clearInterval(timer); });
 }

@@ -41,6 +41,7 @@ try {
   await tick();
   assert.equal(status, undefined, "in-flight result cannot undo hide");
   interval();
+  await events.agent_settled({ aborted: false }, ctx);
   await events.model_select({}, ctx);
   await tick();
   assert.equal(requests.length, 1, "hidden mode skips automatic queries");
@@ -83,16 +84,32 @@ try {
   ctx.model = { provider: "anthropic" };
   await events.model_select({}, ctx);
   await refresh();
+  await events.agent_settled({ aborted: false }, ctx);
+  await tick();
   assert.equal(status, undefined);
   assert.equal(notices.at(-1).level, "warning");
   assert.equal(requests.length, 7);
 
   ctx.model = { provider: "openai-codex" };
+  await events.agent_settled({ aborted: true }, ctx);
+  await tick();
+  assert.equal(requests.length, 7, "aborted runs skip refresh");
+  interval();
+  await tick();
+  await events.agent_settled({ aborted: false }, ctx);
+  await tick();
+  assert.equal(requests.length, 9, "completed reply supersedes a pending timer query");
+  reply(8, 45);
+  await tick();
+  reply(7, 40);
+  await tick();
+  assert.match(status, /5h 55%/);
+
   const shutdownPending = refresh();
   await tick();
   await events.session_shutdown({}, ctx);
   const beforeShutdownReply = status;
-  reply(7);
+  reply(9);
   await shutdownPending;
   assert.equal(status, beforeShutdownReply);
   assert.equal(interval, undefined);
