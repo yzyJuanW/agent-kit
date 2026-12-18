@@ -22,6 +22,7 @@ Authentication data, secrets, sessions, caches, databases, terminal captures, de
 Skills live in [skills/](skills), with usage described in each skill's `SKILL.md`.
 
 - [tmux](skills/tmux): operate interactive terminals through local tmux panes, including SSH connections established by the user. Adapted from mitsuhiko/agent-stuff; see [provenance and licensing](skills/tmux/UPSTREAM.md) (in Chinese).
+- [source-compass](skills/source-compass/README.md): read code step by step, switch views, and resume across sessions. **Generating or updating interactive HTML diagrams requires the separately installed `archify` skill.** Text walkthroughs and plain-text diagrams work without it.
 
 ## Pi Extensions
 

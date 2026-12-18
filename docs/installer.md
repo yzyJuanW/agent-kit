@@ -69,6 +69,7 @@ On the command line, `--yes` does not permit conflicting replacements; `--replac
 | ID | Action |
 |---|---|
 | `tmux` | Copy the complete directory (or symlink) to `~/.agents/skills/tmux`; treat duplicates at `~/.pi/agent/skills/tmux` and `~/.codex/skills/tmux` as migration conflicts. With approval, install the canonical location first, then back up and remove old locations. Use the repository version without merging local edits; recovery restores old locations |
+| `source-compass` | Copy or link to `~/.agents/skills/source-compass`. Interactive diagrams require a separate `archify` skill installation. |
 | `tmux-pick`, `skill-mentions`, `codex-usage`, `codex-fast`, `thinking-down`, `desktop-notify`, `pi-ade` (Pi side only) | Copy (or symlink) into `~/.pi/agent/extensions/` |
 | `table-borders` (experimental) | Copy the complete patch directory (or symlink it) to `~/.pi/agent/extensions/table-borders`; back up and set the installed pi-better-render package's `extensions` to `[]` so the patch loads it instead. Preserve version pins and other fields; do not edit upstream source |
 | `eva-themes` | Copy (or symlink) all three themes into `~/.pi/agent/themes/`, without activation |

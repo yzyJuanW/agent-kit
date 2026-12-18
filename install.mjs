@@ -37,6 +37,7 @@ const legacySkills = ['.codex/skills/tmux', '.pi/agent/skills/tmux'].map(relativ
 const defaults = JSON.parse(fs.readFileSync(path.join(repo, 'pi/settings.json'), 'utf8'));
 const catalog = [
   { id: 'tmux', label: t('共享 tmux Skill', 'Shared tmux skill'), links: [['skills/tmux', '.agents/skills/tmux']], needs: ['tmux'] },
+  { id: 'source-compass', label: t('共享 Source Compass Skill', 'Shared Source Compass skill'), links: [['skills/source-compass', '.agents/skills/source-compass']], needs: ['python3', 'git'] },
   ...['tmux-pick', 'skill-mentions', 'codex-usage', 'codex-fast', 'thinking-down', 'circled-numbers', 'desktop-notify', 'network-check', 'sudo-terminal', 'process-fold', 'pi-ade'].map(id => ({ id, label: t(`Pi 扩展 ${id}`, `Pi extension ${id}`), links: [[`pi/extensions/${id}.ts`, `.pi/agent/extensions/${id}.ts`]], needs: id === 'tmux-pick' ? ['pi', 'tmux'] : ['pi'] })),
   { id: 'cjk-bold-compat', label: t('Pi 扩展 cjk-bold-compat', 'Pi extension cjk-bold-compat'), links: ['index.ts', 'README.md'].map(file => [`pi/extensions/cjk-bold-compat/${file}`, `.pi/agent/extensions/cjk-bold-compat/${file}`]), needs: ['pi'] },
   { id: 'table-borders', label: t('Pi 扩展 table-borders（实验）', 'Pi extension table-borders (experimental)'), links: [['pi/extensions/table-borders', '.pi/agent/extensions/table-borders']], needs: ['pi'] },
@@ -163,7 +164,7 @@ function plan(items, link = false) {
   const add = (target, after, label, merge = false, policy = {}) => {
     checkParents(target);
     const before = snapshot(target);
-    if (before.type === 'directory' && ![path.join(home, '.agents/skills/tmux'), path.join(home, '.pi/agent/extensions/table-borders'), ...legacySkills].includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
+    if (before.type === 'directory' && ![path.join(home, '.agents/skills/tmux'), path.join(home, '.agents/skills/source-compass'), path.join(home, '.pi/agent/extensions/table-borders'), ...legacySkills].includes(target)) throw new Error(t(`目标是目录：${target}`, `Target is a directory: ${target}`));
     if (equal(before, after)) { messages.push(t(`一致，跳过：${label}`, `Unchanged, skipping: ${label}`)); return; }
     actions.push({ target, before, after, label, conflict: !merge && !policy.allowReplacement && before.type !== 'absent', downgrade: !!policy.downgrade && before.type !== 'absent' });
   };

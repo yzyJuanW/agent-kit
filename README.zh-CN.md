@@ -22,6 +22,7 @@
 Skills 位于 [skills/](skills)，每个 Skill 由 `SKILL.md` 描述使用方式。
 
 - [tmux](skills/tmux)：通过本地 tmux pane 操作交互式终端，包括用户已建立的 SSH 连接。基于 mitsuhiko/agent-stuff 改写，见[来源与许可](skills/tmux/UPSTREAM.md)。
+- [source-compass](skills/source-compass/README.md)：逐节点阅读源码，支持切换视图和跨会话恢复。**生成或更新交互式 HTML 图必须另行安装 `archify` Skill**；文字导读和文本简图无需安装。
 
 ## Pi 扩展
 

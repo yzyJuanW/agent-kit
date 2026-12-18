@@ -6,7 +6,7 @@
 
 本仓库维护的 Skill 和 Pi 扩展各自独立使用 `主版本.次版本.修订号`（三个无前导零的非负整数，不带 `v`、预发布或构建后缀）。初始功能记为 `0.1.0`；兼容的功能增加升次版本并清零修订号，修复升修订号。不兼容的行为或接口变更升主版本，并清零其余位；这是本仓库对仍处于 `0.x` 的组件也采用的明确规则。纯说明、测试或仅引入版本标记不升版本。
 
-- 目录资源（目前为 `skills/tmux`、`pi/extensions/table-borders`）：根目录 `VERSION` 文件。
+- 目录资源（目前为 `skills/tmux`、`skills/source-compass`、`pi/extensions/table-borders`）：根目录 `VERSION` 文件。
 - 单文件扩展：首行 `// @version X.Y.Z`；`cjk-bold-compat` 的版本位于 `index.ts` 首行，涵盖一起安装的 `README.md`。
 - Pi ADE 的 VS Code 扩展版本记录在 `vscode-kit/extensions/pi-ade/package.json`，由 VS Code 管理，不在 `install.mjs` 的覆盖范围。
 - 第三方包继续由 Pi/npm 管理版本；主题、偏好和 AGENTS.md 不属于本次版本管理范围。

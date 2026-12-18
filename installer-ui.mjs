@@ -6,7 +6,7 @@ export function componentTree(catalog, t) {
   const group = (label, children) => ({ label, children });
   const pick = predicate => catalog.filter(predicate);
   return group(t('全部组件', 'All components'), [
-    group(t('通用 Skills', 'Shared skills'), pick(i => i.id === 'tmux')),
+    group(t('通用 Skills', 'Shared skills'), pick(i => i.id === 'tmux' || i.id === 'source-compass')),
     group('Pi', [
       group(t('扩展', 'Extensions'), pick(i => i.links?.some(([src]) => src.startsWith('pi/extensions/')))),
       group(t('主题', 'Themes'), pick(i => ['eva-themes', 'eva-light'].includes(i.id))),

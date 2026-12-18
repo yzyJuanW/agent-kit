@@ -6,7 +6,7 @@ English | [中文](versions.zh-CN.md) · [Installer](installer.md)
 
 Repository-maintained skills and Pi extensions have independent `major.minor.patch` versions: three nonnegative integers without leading zeros, `v`, prerelease, or build suffixes. Initial functionality starts at `0.1.0`; compatible features increment minor and reset patch; fixes increment patch. Incompatible behavior or interface changes increment major and reset the other fields, an explicit repository rule even for `0.x` components. Documentation-only, test-only, and version-marker-only changes do not bump versions.
 
-- Directory resources (currently `skills/tmux` and `pi/extensions/table-borders`): a root `VERSION` file.
+- Directory resources (currently `skills/tmux`, `skills/source-compass` and `pi/extensions/table-borders`): a root `VERSION` file.
 - Single-file extensions: a first-line `// @version X.Y.Z` marker. For `cjk-bold-compat`, the marker in `index.ts` also covers the accompanying `README.md`.
 - The Pi ADE VS Code extension is versioned in `vscode-kit/extensions/pi-ade/package.json` and managed by VS Code, outside `install.mjs` replacement rules.
 - Pi/npm continues to manage third-party package versions. Themes, preferences, and AGENTS.md are outside this versioning scope.
