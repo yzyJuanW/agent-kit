@@ -224,6 +224,8 @@ def run(args):
 
     if args.command == 'pin':
         return pin_task(root, repo, args)
+    if args.command in ('list', 'overview'):
+        return project_summary(root, args)
 
     path = task_path(root, args.task)
     if not path.is_dir():
@@ -329,7 +331,7 @@ def reuse(root, target, args):
     Ownership comes from the publishing step, not the latest step or a copied
     reference. Every candidate must still be reviewed at its actual source.
     """
-    target_record, _ = read_task(root, target)
+    target_record = read_task(root, target)[0] if target is not None else {}
     target_source = source_root(root, target_record)
     request = args.request
     if not isinstance(request, dict):
@@ -367,7 +369,8 @@ def reuse(root, target, args):
             source = source_root(root, record)
             evidence = record.get('segments', {})
             locations = segments.locate(source, evidence, args.candidate)
-            target_locations = segments.locate(target_source, evidence, args.candidate)
+            target_locations = (segments.locate(target_source, evidence, args.candidate)
+                                if target is not None else locations)
             for step_id, step in record.get('steps', {}).items():
                 for key in step['segments']:
                     item = evidence.get(key)
@@ -406,6 +409,53 @@ def reuse(root, target, args):
     return result
 
 
+def project_summary(root, args):
+    """List local records; count independently published, currently valid coverage.
+
+    No source-tree scan, inferred mastery denominator or writes on empty projects.
+    Archived tasks remain coverage owners and retain their resources.
+    """
+    storage = root / '.source-compass'
+    if storage.is_symlink():
+        raise ValueError('task storage must not be a symlink')
+    result = {'tasks': [], 'unavailable': []}
+    coverage = {}
+    for path in sorted(storage.iterdir()) if storage.exists() else []:
+        if not path.is_dir() or path.is_symlink():
+            result['unavailable'].append({'task': path.name, 'reason': 'not a regular task directory'})
+            continue
+        try:
+            record, _ = read_task(root, path)
+            if not record:
+                continue
+            progress = record.get('progress', '')
+            archived = record.get('archived', False)
+            completed = bool(re.search(r'^Status:\s*completed\s*$', progress, re.MULTILINE))
+            if args.command == 'overview' or args.all or not (archived or completed):
+                result['tasks'].append({'task': path.name, 'task_id': record.get('task_id'),
+                    'revision': record['revision'], 'archived': archived, 'completed': completed,
+                    'progress': progress, 'learning': record.get('learning', {})})
+            if args.command != 'overview':
+                continue
+            # ponytail: reuse the existing validity contract per recorded range;
+            # cache by source task if large learning histories make this costly.
+            for item in record.get('segments', {}).values():
+                query = argparse.Namespace(request=item, source=[path.name], candidate=[], policy='smart')
+                found = reuse(root, None, query)
+                result['unavailable'].extend(found['unavailable'])
+                for candidate in found['candidates']:
+                    identity = tuple(candidate[key] for key in ('task_id', 'step_id', 'segment_id'))
+                    coverage[identity] = {key: candidate[key] for key in
+                        ('task', 'task_id', 'step_id', 'segment_id', 'segment', 'learning', 'delivery')}
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            result['unavailable'].append({'task': path.name, 'reason': str(error)})
+    if args.command == 'overview':
+        return {**result, 'coverage': list(coverage.values()),
+                'learning_counts': {state: sum(item['learning'] == state for item in coverage.values())
+                                    for state in LEARNING_STATES}}
+    return result
+
+
 def operate(root, repo, path, args):
     record, saved = read_task(root, path)
     if args.command == 'reuse':
@@ -426,12 +476,14 @@ def operate(root, repo, path, args):
         if not record or 'progress' in record:
             raise ValueError('use migrate or save')
         return save_snapshot(root, repo, snapshot, saved, args, source_root(root, record))
-    if args.command in ('save', 'capture', 'rebuild', 'refresh', 'mark', 'delivery', 'undo'):
+    if args.command in ('save', 'capture', 'rebuild', 'refresh', 'mark', 'delivery', 'undo', 'archive', 'unarchive'):
         if (not record.get('task_id') or args.revision != record['revision']
                 or not args.revision.startswith(record['task_id'] + ':')):
             raise ValueError('stale task or revision')
-        if args.command in ('mark', 'delivery', 'undo'):
-            if args.command == 'mark':
+        if args.command in ('mark', 'delivery', 'undo', 'archive', 'unarchive'):
+            if args.command in ('archive', 'unarchive'):
+                record['archived'] = args.command == 'archive'
+            elif args.command == 'mark':
                 if not args.target.strip():
                     raise ValueError('empty learning target')
                 record.setdefault('learning', {})[args.target] = args.state
@@ -534,7 +586,7 @@ def compare(root, repo, record, saved, command):
                       task_id=record.get('task_id'), revision=record.get('revision'),
                       progress=record.get('progress'), mode=record.get('mode', 'workspace'),
                       source_root=str(root), source_head=record.get('source_head', repo['head']))
-        for key in ('fixed_layer', 'personal_layer', 'reading', 'learning'):
+        for key in ('fixed_layer', 'personal_layer', 'reading', 'learning', 'archived'):
             if key in record:
                 result[key] = record[key]
         if 'last_step' in record:
@@ -557,6 +609,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    listing = commands.add_parser('list', help='list unfinished unarchived local tasks, read-only')
+    listing.add_argument('--all', action='store_true', help='include completed and archived tasks')
+    commands.add_parser('overview', help='summarize valid recorded coverage, including archived tasks')
+    for name in ('archive', 'unarchive'):
+        archive = commands.add_parser(name, help='reversibly hide/show a task; never release or delete resources')
+        archive.add_argument('task')
+        archive.add_argument('revision')
     pin = commands.add_parser('pin')
     pin.add_argument('slug')
     pin.add_argument('ref')

@@ -40,6 +40,51 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_archive_overview_and_source_invalidation(self):
+        self.assertEqual(self.task('list')['tasks'], [])
+        self.assertEqual(self.task('overview')['coverage'], [])
+        self.assertFalse((self.root / '.source-compass').exists())
+        parent = tempfile.TemporaryDirectory(dir='/tmp')
+        self.addCleanup(parent.cleanup)
+        source = self.task('pin', 'source', 'HEAD', parent.name, '--confirm', '--personal')
+        source_file = Path(source['source_root'], 'caller.py')
+        item = {'id': 'A', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
+                'scope': 'A', 'summary': 'x', 'start': 1, 'end': 1,
+                'depth': '实现', 'view': '运行过程'}
+        saved = self.task('save', source['task'], source['revision'], '--step', 'A',
+                          '--segment', json.dumps(item), '--learning', '{"A":"understood"}',
+                          progress='Status: active\n至 A')
+        target = self.task('new', 'target')
+        target_saved = self.task('save', target['task'], target['revision'], '--step', '引用 A',
+                                 '--reading', json.dumps({'references': [{'task_id': source['task_id']}]}),
+                                 progress='Status: paused\n下一 E')
+        before = self.task('overview')
+        self.assertEqual(len(before['coverage']), 1)
+        self.assertEqual(before['learning_counts']['understood'], 1)
+        archived = self.task('archive', source['task'], saved['revision'])
+        self.assertEqual(archived['progress'], saved['progress'])
+        self.assertEqual(archived['segments'], saved['segments'])
+        self.assertEqual(source_file.read_text(), 'x = 1\n')
+        self.assertEqual(archived['source_root'], source['source_root'])
+        self.assertEqual([t['task'] for t in self.task('list')['tasks']], [target['task']])
+        self.assertEqual(len(self.task('list', '--all')['tasks']), 2)
+        self.assertEqual(self.task('overview')['coverage'], before['coverage'])
+        query = ('reuse', target['task'], '--request', json.dumps(item))
+        self.assertEqual(self.task(*query)['candidates'][0]['action'], 'summarize')
+        self.task('unarchive', source['task'], saved['revision'], error='stale')
+        restored = self.task('unarchive', source['task'], archived['revision'])
+        self.assertEqual(len(self.task('list')['tasks']), 2)
+        reviewed = self.task('mark', source['task'], restored['revision'], 'A', 'review')
+        self.assertEqual(self.task('overview')['learning_counts']['review'], 1)
+        source_file.write_text('x = 2\n')
+        self.assertEqual(self.task('overview')['coverage'], [])
+        self.assertEqual(self.task(*query)['candidates'], [])
+        self.assertEqual(self.task('resume', target['task'])['revision'], target_saved['revision'])
+        source_file.write_text('x = 1\n')
+        self.task('undo', source['task'], reviewed['revision'], '--confirm')
+        self.assertEqual(self.task('overview')['coverage'], [])
+        self.assertEqual(self.task('resume', target['task'])['progress'], target_saved['progress'])
+
     def test_reuse_target_review_overrides_source_understanding(self):
         source = self.task('new', 'source')
         item = {'id': 'source-a', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
