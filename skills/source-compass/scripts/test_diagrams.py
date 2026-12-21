@@ -33,10 +33,10 @@ class DiagramTests(unittest.TestCase):
             ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
             cwd=self.root, env=self.env, text=True).strip()
 
-    def cli(self, script, *args, error=None):
+    def cli(self, script, *args, error=None, progress=None):
         result = subprocess.run(
             [sys.executable, "-B", str(Path(__file__).with_name(script + ".py")), *args],
-            cwd=self.root, env=self.env, capture_output=True, text=True)
+            cwd=self.root, env=self.env, capture_output=True, text=True, input=progress)
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)
@@ -46,6 +46,18 @@ class DiagramTests(unittest.TestCase):
 
     def prepare(self, *args, error=None):
         return self.cli("diagrams", "prepare", self.task, "sequence-call", "caller.py", *args, error=error)
+
+    def test_published_task_does_not_advance(self):
+        task = self.cli('tasks', 'new', 'published')
+        self.task = task['task']
+        self.cli('tasks', 'snapshot', self.task, 'caller.py')
+        self.assertEqual(self.cli('tasks', 'resume', self.task)['status'], 'incomplete')
+        self.prepare(error='untracked task')
+        self.cli('tasks', 'save', self.task, task['revision'], 'caller.py', progress='Status: paused')
+        before = self.cli('tasks', 'resume', self.task)
+        info = self.prepare()
+        self.cli('diagrams', 'verify', self.task, Path(info['directory']).name)
+        self.assertEqual(self.cli('tasks', 'resume', self.task), before)
 
     def test_direct_reference_and_new_version(self):
         (self.root / "other.py").write_text("unrelated")

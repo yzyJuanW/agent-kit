@@ -9,7 +9,7 @@ import re
 import subprocess
 from datetime import datetime
 
-from tasks import git, repository, task_path
+from tasks import git, read_task, repository, task_path
 
 
 def read_record(path):
@@ -178,13 +178,11 @@ def main():
                       GIT_NO_LAZY_FETCH="1")
     root, repo = repository()
     task = task_path(root, args.task)
-    progress = task / "progress.md"
-    saved = task / "snapshot.json"
-    if (not progress.is_file() or progress.is_symlink() or saved.is_symlink()
-            or git(root, "ls-files", "--", ".source-compass")):
-        raise ValueError("expected an existing untracked task")
-    if read_record(saved)["repository"]["root"] != str(root):
-        raise ValueError("repository root differs")
+    record, saved = read_task(root, task)
+    # Also support callers using new + progress.md + snapshot before first save.
+    if (not saved or not (record.get('progress') or (task / 'progress.md').is_file())
+            or git(root, 'ls-files', '--', '.source-compass')):
+        raise ValueError('expected an existing untracked task')
     git(root, "check-ignore", ".source-compass/probe")
     if not re.fullmatch("[0-9a-f]{40}", repo["head"] or ""):
         raise ValueError("expected a SHA-1 commit")

@@ -29,16 +29,146 @@ class TaskTests(unittest.TestCase):
             ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
             cwd=self.root, env=self.env, text=True).strip()
 
-    def task(self, *args, error=None):
+    def task(self, *args, error=None, progress=None):
         result = subprocess.run(
             [sys.executable, str(Path(__file__).with_name("tasks.py")), *args],
-            cwd=self.root, env=self.env, text=True, capture_output=True)
+            cwd=self.root, env=self.env, text=True, capture_output=True, input=progress)
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)
             return {}
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_resume_in_new_process(self):
+        task = self.task('new', 'flow')
+        progress = ('# 目标：调用链\nStatus: paused\n路线 N1→N2(跳过)；待查错误路径\n'
+                    '默认实现，S2 临时细读，数据流；下一处 caller.py:2\n'
+                    '栈 N1:调用后/实现/运行过程 → S1:尾段/概览/接口')
+        self.source.write_text('a = 1\nb = 2\n')
+        self.task('save', task['task'], task['revision'], 'caller.py', progress=progress)
+        renamed = 'flow-2001-01-01'
+        Path(task['path']).rename(self.root / '.source-compass' / renamed)
+        result = self.task('resume', renamed)
+        self.assertEqual(result['task_id'], task['task_id'])
+        self.assertEqual(result['progress'], progress)
+        self.assertEqual(result['unchanged'], ['caller.py'])
+        self.task('save', renamed, task['revision'], progress='stale', error='stale')
+        self.assertEqual(self.task('resume', renamed), result)
+
+    def test_first_save_only_publishes_reviewed_evidence(self):
+        task = self.task('new', 'draft')
+        name = task['task']
+        self.task('snapshot', name, 'caller.py')
+        self.source.write_text('unreviewed')
+        self.task('save', name, task['revision'], progress='N1: no verified evidence')
+        self.assertEqual(self.task('resume', name)['changed'], [])
+        self.task('snapshot', name, 'caller.py', error='save')
+        before = self.task('resume', name)
+        self.task('save', name, before['revision'], 'missing.py', progress='N2', error='missing.py')
+        self.assertEqual(self.task('resume', name), before)
+
+    def test_parallel_publication_and_interruption(self):
+        a, b = (self.task('new', 'flow') for _ in range(2))
+        self.assertNotEqual(a['task_id'], b['task_id'])
+        name = a['task']
+        script = str(Path(__file__).with_name('tasks.py'))
+        payload = b'N2\n' + b'x' * (2 ** 20)
+
+        def start(revision):
+            return subprocess.Popen([sys.executable, script, 'save', name, revision, 'caller.py'],
+                                    cwd=self.root, env=self.env, stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        # More than a pipe buffer: the writer has consumed input but lacks EOF.
+        with start(a['revision']) as writer:
+            assert writer.stdin
+            try:
+                writer.stdin.write(payload)
+                writer.stdin.flush()
+                self.task('save', name, a['revision'], progress='collision', error='busy')
+                self.task('save', b['task'], b['revision'], progress='B')
+                self.assertEqual(self.task('resume', name)['status'], 'incomplete')
+            finally:
+                writer.kill()
+        self.task('save', name, a['revision'], 'caller.py', progress='N1')
+        self.source.write_text('x = 3\n')
+        old = self.task('resume', name)
+        self.assertEqual(old['changed'], ['caller.py'])
+        with start(old['revision']) as writer:
+            assert writer.stdin
+            try:
+                writer.stdin.write(payload)
+                writer.stdin.flush()
+                self.assertEqual(self.task('resume', name), old)
+            finally:
+                writer.kill()
+        self.assertEqual(self.task('resume', name), old)
+        # Interrupt after publication while the large stdout receipt is blocked.
+        with start(old['revision']) as writer:
+            assert writer.stdin and writer.stdout
+            try:
+                writer.stdin.write(payload)
+                writer.stdin.close()
+                self.assertEqual(writer.stdout.read(1), b'{')
+            finally:
+                writer.kill()
+        new = self.task('resume', name)
+        self.assertEqual(new['progress'], payload.decode())
+        self.assertEqual(new['unchanged'], ['caller.py'])
+        self.assertEqual(self.task('resume', b['task'])['progress'], 'B')
+        self.task('save', name, b['revision'], progress='wrong task', error='stale')
+
+    def test_legacy_progress_change_invalidates_migration_approval(self):
+        task = 'legacy-2000-02-02'
+        folder = self.root / '.source-compass' / task
+        folder.mkdir(parents=True)
+        progress = folder / 'progress.md'
+        progress.write_text('Status: paused\nN1')
+        inspected = self.task('resume', task)
+        progress.write_text('Status: paused\nN2')
+        before = {p: p.read_bytes() for p in folder.iterdir()}
+        self.task('migrate', task, inspected['revision'], '--confirm', error='stale')
+        self.assertEqual({p: p.read_bytes() for p in folder.iterdir()}, before)
+        current = self.task('resume', task)
+        self.assertEqual(current['status'], 'legacy')
+        self.assertEqual(current['progress'], 'Status: paused\nN2')
+        self.assertNotEqual(current['revision'], inspected['revision'])
+
+    def test_legacy_mixed_commits(self):
+        task = 'legacy-2000-02-01'
+        folder = self.root / '.source-compass' / task
+        folder.mkdir(parents=True)
+        progress = folder / 'progress.md'
+        progress.write_text('Status: paused\nN1 调用后')
+        self.assertIsNone(self.task('resume', task)['saved_repository'])
+        # Literal v0.1 format: caller fingerprint predates the recorded HEAD.
+        import hashlib
+        old = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        self.source.write_text('x = 2\n')
+        helper = self.root / 'helper.py'
+        helper.write_text('pass\n')
+        self.git('add', 'caller.py', 'helper.py')
+        self.git('commit', '-qm', 'second')
+        snapshot = folder / 'snapshot.json'
+        snapshot.write_text(json.dumps({
+            'repository': {'root': str(self.root), 'head': self.git('rev-parse', 'HEAD')},
+            'files': {'caller.py': old, 'helper.py': hashlib.sha256(helper.read_bytes()).hexdigest()}}))
+        original = {p: p.read_bytes() for p in folder.iterdir()}
+        legacy = self.task('resume', task)
+        self.assertEqual(legacy['status'], 'legacy')
+        self.task('snapshot', task, 'caller.py', error='migrate')
+        self.task('migrate', task, legacy['revision'], error='--confirm')
+        self.assertEqual({p: p.read_bytes() for p in folder.iterdir()}, original)
+        self.task('migrate', task, legacy['revision'], '--confirm')
+        result = self.task('resume', task)
+        self.assertEqual(result['mode'], 'workspace')
+        self.assertEqual(result['progress'], progress.read_text())
+        self.assertEqual(result['changed'], ['caller.py'])
+        self.assertEqual(result['unchanged'], ['helper.py'])
+        self.assertTrue(result['legacy_origin'])
+        self.assertEqual({p: p.read_bytes() for p in original}, original)
+        self.task('migrate', task, legacy['revision'], '--confirm', error='stale')
 
     def test_isolation_and_local_exclude(self):
         exclude = self.root / ".git/info/exclude"
