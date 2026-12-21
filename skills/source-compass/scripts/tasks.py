@@ -17,6 +17,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+import annotations
 import layers
 import lifecycle
 import segments
@@ -480,6 +481,28 @@ def operate(root, repo, path, args):
             result['revision'] = result['task_id'] + ':' + uuid4().hex
             publish(path / 'state.json', result)
         return result
+    if args.command in ('annotation-plan', 'annotate'):
+        if not record.get('task_id') or args.revision != record['revision']:
+            raise ValueError('stale task or revision')
+        content = sys.stdin.buffer.read()
+        source = source_root(root, record)
+        return annotations.annotation(source, record, args, content)
+    if args.command == 'note':
+        if not record.get('task_id') or args.revision != record['revision']:
+            raise ValueError('stale task or revision')
+        content = sys.stdin.buffer.read().decode('utf-8')
+        if not content.strip():
+            raise ValueError('empty note')
+        ensure_local_storage(root)
+        folder = path / 'notes' / ('ai' if args.ai else 'raw')
+        if folder.resolve() != folder:
+            raise ValueError('redirected note storage')
+        folder.mkdir(parents=True, exist_ok=True)
+        note = folder / (uuid4().hex + '.md')
+        with NamedTemporaryFile(mode='w', encoding='utf-8', dir=folder, delete=False) as stream:
+            stream.write(content)
+        Path(stream.name).replace(note)
+        return {'note': str(note), 'kind': 'ai' if args.ai else 'raw', 'revision': record['revision']}
     if args.command == 'reuse':
         return reuse(root, path, args)
     if args.command == 'migrate':
@@ -631,6 +654,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    for name in ('annotation-plan', 'annotate'):
+        annotation = commands.add_parser(name, help='requested annotation bytes only; Agent verifies consent and comment-only semantics')
+        annotation.add_argument('task')
+        annotation.add_argument('revision')
+        annotation.add_argument('file', help='existing read-source-relative UTF-8 file')
+        annotation.add_argument('--request', action='store_true', required=True,
+                                help='Agent declares explicit annotation request, never default permission')
+        if name == 'annotate':
+            annotation.add_argument('token', help='exact target and proposal token from annotation-plan')
+            annotation.add_argument('--confirm', action='store_true', help='workspace proposal was shown and confirmed')
+    note = commands.add_parser('note', help='save authorized original text or separate requested AI summary; never advance')
+    note.add_argument('task')
+    note.add_argument('revision')
+    note.add_argument('--confirm', required=True, action='store_true')
+    note.add_argument('--ai', action='store_true')
     plan = commands.add_parser('plan', help='preview exact release/delete scope; records remain unless delete is confirmed')
     plan.add_argument('task')
     plan.add_argument('revision')

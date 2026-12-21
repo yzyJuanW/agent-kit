@@ -40,6 +40,90 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_notes_preserve_original_and_reading_position(self):
+        task = self.task('new', 'notes')
+        saved = self.task('save', task['task'], task['revision'], progress='支线 S1；下一 S2；返回 N1')
+        args = ('note', task['task'], saved['revision'])
+        self.task(*args, progress='未授权', error='--confirm')
+        raw = self.task(*args, '--confirm', progress='我的原文\r\n')
+        summary = self.task(*args, '--confirm', '--ai', progress='AI整理\n')
+        self.assertNotEqual(raw['note'], summary['note'])
+        self.assertEqual(Path(raw['note']).read_bytes(), '我的原文\r\n'.encode())
+        self.assertEqual(Path(summary['note']).read_text(), 'AI整理\n')
+        self.assertEqual(self.task('resume', task['task'])['progress'], saved['progress'])
+
+    def test_annotation_three_modes_drift_relocation_and_undo(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            tasks = [self.task('new', 'workspace'),
+                     self.task('pin', 'personal', 'HEAD', parent, '--confirm', '--personal'),
+                     self.task('pin', 'fixed', 'HEAD', parent, '--confirm')]
+            for task in tasks:
+                name = task['task']
+                source = Path(task.get('source_root', self.root)) / 'caller.py'
+                mode = task.get('mode', 'workspace')
+                item = {'id': 'A', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
+                        'scope': 'A', 'summary': 'x', 'start': 1, 'end': 1,
+                        'depth': '实现', 'view': '运行过程'}
+                baseline = self.task('save', name, task['revision'], progress='主线 N1')
+                saved = self.task('save', name, baseline['revision'], '--step', '支线 A',
+                                  '--segment', json.dumps(item), '--reading',
+                                  '{"position":"S1","next":"S2","stack":["N1后半"]}',
+                                  progress='支线 S1；下一 S2；返回 N1后半')
+                args = ('annotation-plan', name, saved['revision'], 'caller.py')
+                old = source.read_bytes()
+                proposal = '# 学习批注\n' + old.decode()
+                if mode == 'pinned':
+                    self.task(*args, '--request', progress=proposal, error='read-only')
+                    self.task('annotate', name, saved['revision'], 'caller.py', 'not-approved',
+                              '--request', '--confirm', progress=proposal, error='read-only')
+                    self.task('note', name, saved['revision'], '--confirm', progress='固定版独立笔记')
+                    self.assertEqual(source.read_bytes(), old)
+                    continue
+                self.task(*args, progress=proposal, error='--request')
+                plan = self.task(*args, '--request', progress=proposal)
+                self.assertIn('+# 学习批注', plan['diff'])
+                self.assertEqual(source.read_bytes(), old)
+                apply = ('annotate', name, saved['revision'], 'caller.py', plan['token'], '--request')
+                if mode == 'workspace':
+                    self.task(*apply, progress=proposal, error='confirmation')
+                source.write_bytes(old + b'# user edit\n')
+                self.task(*apply, '--confirm', progress=proposal, error='drift')
+                self.assertEqual(source.read_bytes(), old + b'# user edit\n')
+                # Re-preview against the user's actual bytes; retain their edit.
+                proposal = '# 学习批注\n' + source.read_text()
+                plan = self.task(*args, '--request', progress=proposal)
+                confirm = ['--confirm'] if mode == 'workspace' else []
+                permissions = source.stat().st_mode
+                self.task('annotate', name, saved['revision'], 'caller.py', plan['token'],
+                          '--request', *confirm, progress=proposal)
+                self.assertEqual(source.read_text(), proposal)
+                self.assertEqual(source.stat().st_mode, permissions)
+                self.assertEqual(self.git('-C', str(source.parent), 'diff', '--cached'), '')
+                read = self.task('resume', name)
+                self.assertEqual(read['progress'], saved['progress'])
+                self.assertEqual(read['reading'], saved['reading'])
+                self.assertEqual(read['locations']['A']['status'], 'candidate')
+                match = read['locations']['A']['candidates'][0]
+                updated = self.task('refresh', name, read['revision'], '--review',
+                                    json.dumps(dict(id='A', **match)))
+                self.assertEqual(updated['segments']['A']['start'], 2)
+                note = self.task('note', name, updated['revision'], '--confirm', progress='原文笔记')
+                undone = self.task('undo', name, updated['revision'], '--confirm')
+                self.assertEqual(undone['progress'], baseline['progress'])
+                self.assertEqual(source.read_text(), proposal)
+                self.assertEqual(Path(note['note']).read_text(), '原文笔记')
+                # Simulate an external lifecycle phase on this newly-created
+                # private task; no real task or lifecycle receipt is touched.
+                receipt = self.root / '.git/source-compass-local' / (task['task_id'] + '.json')
+                receipt.parent.mkdir(exist_ok=True)
+                receipt.write_text('{"phase":"deleting"}')
+                self.task('note', name, undone['revision'], '--confirm', progress='不可写',
+                          error='incomplete lifecycle')
+                self.task('annotation-plan', name, undone['revision'], 'caller.py', '--request',
+                          progress='# forbidden\n' + proposal, error='incomplete lifecycle')
+                self.assertEqual(source.read_text(), proposal)
+                self.assertEqual(Path(note['note']).read_text(), '原文笔记')
+
     def test_workspace_delete_failure_blocks_reading_and_repreview(self):
         task = self.task('new', 'workspace')
         item = {'id': 'A', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
