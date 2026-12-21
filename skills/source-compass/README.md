@@ -4,7 +4,9 @@
 
 ## 在 Pi 中开始
 
-本目录位于项目 `.agents/skills/source-compass/`，Pi 支持从当前目录向仓库根目录发现 `.agents/skills/`。在本项目启动 Pi；已有会话编辑技能后执行 `/reload`。若存在同名技能，先检查启动诊断，避免加载了其他版本。
+agent-kit 安装器将 Source Compass 复制或链接到用户级目录 `~/.agents/skills/source-compass/`。如需仅在单个项目中使用，可将技能目录放在该项目的 `.agents/skills/source-compass/`。Pi 会从当前目录向上查找项目级技能，直到仓库根目录。
+
+在要阅读的项目中启动 Pi；已有会话在安装或更新后执行 `/reload`。若存在同名技能，请检查启动诊断，确认加载的是预期版本。
 
 ```text
 /skill:source-compass 带我逐步读懂主站周期如何把请求交给设备处理
