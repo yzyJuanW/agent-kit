@@ -40,6 +40,169 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_workspace_delete_failure_blocks_reading_and_repreview(self):
+        task = self.task('new', 'workspace')
+        item = {'id': 'A', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
+                'scope': 'A', 'summary': 'x', 'start': 1, 'end': 1,
+                'depth': '实现', 'view': '运行过程'}
+        saved = self.task('save', task['task'], task['revision'], '--step', 'A',
+                          '--segment', json.dumps(item), progress='A')
+        notes = Path(task['path'], 'notes')
+        notes.mkdir()
+        (notes / 'mine.md').write_text('keep me')
+        target = self.task('new', 'reader')
+        plan = self.task('plan', task['task'], saved['revision'], 'delete')
+        script = Path(__file__).with_name('tasks.py').resolve()
+        wrapper = ('import runpy,shutil,sys\n'
+                   'sys.path.insert(0,' + repr(str(script.parent)) + ')\n'
+                   'def fail(*a,**kw): raise OSError("injected delete failure")\n'
+                   'shutil.rmtree=fail\n'
+                   'sys.argv=' + repr([str(script), 'delete', task['task'], saved['revision'],
+                                       plan['token'], '--confirm']) + '\n'
+                   'runpy.run_path(' + repr(str(script)) + ',run_name="__main__")\n')
+        result = subprocess.run([sys.executable, '-B', '-c', wrapper], cwd=self.root,
+                                env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('deletion incomplete', result.stderr)
+        state = Path(task['path'], 'state.json').read_bytes()
+        revision = json.loads(state)['revision']
+        receipt = self.root / '.git/source-compass-local' / (task['task_id'] + '.json')
+        evidence = receipt.read_bytes()
+        self.task('resume', task['task'], error='incomplete lifecycle')
+        self.assertEqual(self.task('reuse', target['task'], '--request', json.dumps(item))['candidates'], [])
+        self.assertEqual(self.task('overview')['coverage'], [])
+        self.task('plan', task['task'], revision, 'delete', error='incomplete lifecycle')
+        self.task('delete', task['task'], revision, plan['token'], '--confirm', error='incomplete lifecycle')
+        self.assertEqual(receipt.read_bytes(), evidence)
+        self.assertEqual(Path(task['path'], 'state.json').read_bytes(), state)
+        self.assertEqual((notes / 'mine.md').read_text(), 'keep me')
+        self.assertEqual(self.task('resume', target['task'])['status'], 'incomplete')
+        legacy = self.root / '.source-compass' / 'legacy-2026-12-20'
+        legacy.mkdir()
+        (legacy / 'progress.md').write_text('旧记录，只读兼容')
+        self.assertEqual(self.task('resume', legacy.name)['status'], 'legacy')
+
+    def test_release_failure_retains_records_and_external_phase(self):
+        parent = tempfile.TemporaryDirectory(dir='/tmp')
+        self.addCleanup(parent.cleanup)
+        task = self.task('pin', 'failure', 'HEAD', parent.name, '--confirm', '--personal')
+        name, source = task['task'], Path(task['source_root'])
+        (source / 'caller.py').write_text('saved\n')
+        saved = self.task('capture', name, task['revision'], '--confirm', '--disk', 'caller.py')
+        state = Path(task['path'], 'state.json')
+        original = state.read_bytes()
+        credential = self.root / '.git/source-compass-local' / (task['task_id'] + '.json')
+        credential_bytes = credential.read_bytes()
+        credential.unlink()
+        self.task('plan', name, saved['revision'], 'release', error='no local creation credential')
+        credential.write_bytes(credential_bytes)
+        wrong = json.loads(original)
+        wrong['source_root'] = str(self.root)
+        state.write_text(json.dumps(wrong))
+        self.task('plan', name, saved['revision'], 'release', error='ownership mismatch')
+        state.write_bytes(original)
+        self.git('-C', str(source), 'update-index', '--assume-unchanged', 'caller.py')
+        self.task('plan', name, saved['revision'], 'release', error='masked')
+        self.git('-C', str(source), 'update-index', '--no-assume-unchanged', 'caller.py')
+        (source / 'caller.py').write_text('staged\n')
+        self.git('-C', str(source), 'add', 'caller.py')
+        (source / 'caller.py').write_text('disk\n')
+        plan = self.task('plan', name, saved['revision'], 'release')
+        change = plan['changes'][0]
+        self.assertNotEqual(change['index'], change['expected_index'])
+        self.assertNotEqual(change['disk'], change['expected_disk'])
+        script = Path(__file__).with_name('tasks.py').resolve()
+        # Inject failure at the Git subprocess boundary, only for the owned
+        # synthetic checkout; proof checkouts still complete and are removed.
+        wrapper = ('import runpy,subprocess,sys\n'
+                   'sys.path.insert(0,' + repr(str(script.parent)) + ')\n'
+                   'real=subprocess.run\n'
+                   'def run(cmd,*a,**kw):\n'
+                   ' if cmd[-2:]==["remove",' + repr(str(source)) + ']:\n'
+                   '  raise subprocess.CalledProcessError(1,cmd)\n'
+                   ' return real(cmd,*a,**kw)\n'
+                   'subprocess.run=run\n'
+                   'sys.argv=' + repr([str(script), 'release', name, saved['revision'], plan['token'],
+                                       '--confirm', '--discard', json.dumps(change)]) + '\n'
+                   'runpy.run_path(' + repr(str(script)) + ',run_name="__main__")\n')
+        failed = subprocess.run([sys.executable, '-B', '-c', wrapper], cwd=self.root,
+                                env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('CalledProcessError', failed.stderr)
+        self.assertEqual(state.read_bytes(), original)
+        self.assertTrue(source.exists())
+        receipt = self.root / '.git/source-compass-local' / (task['task_id'] + '.json')
+        phase = json.loads(receipt.read_text())
+        self.assertEqual(phase['phase'], 'removing')
+        self.assertEqual(phase['plan']['changes'], plan['changes'])
+        self.task('plan', name, saved['revision'], 'delete', error='incomplete lifecycle')
+        self.task('resume', name, error='incomplete lifecycle')
+        rebuilt = self.task('rebuild', name, saved['revision'], parent.name, '--confirm')
+        self.assertEqual(Path(rebuilt['source_root'], 'caller.py').read_text(), 'saved\n')
+
+    def test_release_rebuild_delete_safety_chain(self):
+        import shutil
+        parent = tempfile.TemporaryDirectory(dir='/tmp')
+        self.addCleanup(parent.cleanup)
+        self.source.write_text('fixed\n')
+        task = self.task('pin', 'owned', 'HEAD', parent.name, '--confirm', '--personal', '--disk', 'caller.py')
+        name = task['task']
+        source = Path(task['source_root'])
+        (source / 'caller.py').write_text('personal\n')
+        saved = self.task('capture', name, task['revision'], '--confirm', '--disk', 'caller.py')
+        # A portable record cannot claim even the exact same local worktree.
+        copy = name + '-02'
+        shutil.copytree(task['path'], self.root / '.source-compass' / copy)
+        self.task('plan', copy, saved['revision'], 'release', error='ownership mismatch')
+        self.git('worktree', 'lock', str(source))
+        self.task('plan', name, saved['revision'], 'release', error='locked')
+        self.git('worktree', 'unlock', str(source))
+        (source / 'build').mkdir()
+        ignored = source / 'build/private.txt'
+        ignored.write_text('unsaved\n')
+        plan = self.task('plan', name, saved['revision'], 'release')
+        self.assertEqual(plan['changes'][0]['path'], 'build/private.txt')
+        self.task('release', name, saved['revision'], plan['token'], '--confirm', error='unsaved')
+        ignored.write_text('changed since consent\n')
+        self.task('release', name, saved['revision'], plan['token'], '--confirm',
+                  '--discard', json.dumps(plan['changes'][0]), error='preview changed')
+        plan = self.task('plan', name, saved['revision'], 'release')
+        released = self.task('release', name, saved['revision'], plan['token'], '--confirm',
+                             '--discard', json.dumps(plan['changes'][0]))
+        self.assertFalse(source.exists())
+        self.assertTrue(Path(task['path'], 'state.json').exists())
+        self.assertTrue(released['released'])
+        self.assertEqual(self.task('overview')['coverage'], [])
+        source.mkdir()
+        (source / 'occupied.txt').write_text('do not overwrite\n')
+        self.task('restore', name, released['revision'], '--confirm', error='not free')
+        self.assertEqual((source / 'occupied.txt').read_text(), 'do not overwrite\n')
+        (source / 'occupied.txt').unlink()
+        source.rmdir()
+        restored = self.task('restore', name, released['revision'], '--confirm')
+        self.assertEqual(restored['source_root'], str(source))
+        self.assertEqual((source / 'caller.py').read_text(), 'personal\n')
+        self.assertEqual(self.task('resume', name)['source_root'], str(source))
+        notes = Path(task['path'], 'notes.md')
+        notes.write_text('before consent\n')
+        plan = self.task('plan', name, restored['revision'], 'delete')
+        self.assertIn('state.json', plan['records'])
+        notes.write_text('after consent\n')
+        self.task('delete', name, restored['revision'], plan['token'], '--confirm', error='preview changed')
+        self.assertTrue(source.exists())
+        self.assertEqual(notes.read_text(), 'after consent\n')
+        plan = self.task('plan', name, restored['revision'], 'delete')
+        self.task('delete', name, restored['revision'], plan['token'], error='--confirm')
+        self.task('delete', name, restored['revision'], plan['token'], '--confirm')
+        self.assertFalse(Path(task['path']).exists())
+        self.assertFalse(source.exists())
+        self.assertEqual(self.source.read_text(), 'fixed\n')
+        ordinary = self.task('new', 'ordinary')
+        self.task('plan', ordinary['task'], ordinary['revision'], 'release', error='ordinary workspace')
+        plan = self.task('plan', ordinary['task'], ordinary['revision'], 'delete')
+        self.task('delete', ordinary['task'], ordinary['revision'], plan['token'], '--confirm')
+        self.assertTrue(self.source.exists())
+
     def test_archive_overview_and_source_invalidation(self):
         self.assertEqual(self.task('list')['tasks'], [])
         self.assertEqual(self.task('overview')['coverage'], [])

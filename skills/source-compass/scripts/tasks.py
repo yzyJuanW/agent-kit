@@ -18,6 +18,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 import layers
+import lifecycle
 import segments
 
 
@@ -86,6 +87,7 @@ def publish(path, record):
 
 def source_root(root, record):
     """Validate a pinned checkout before using it, including before first save."""
+    lifecycle.require_readable(root, record)
     if record.get('mode') not in ('pinned', 'personal'):
         return root
     source = Path(record['source_root'])
@@ -147,6 +149,7 @@ def new_task(root, slug, repo, pin=None):
             try:
                 layers.checkout(root, source, commit, [fixed] if fixed else [])
                 source_root(root, initial)
+                lifecycle.register(root, path, initial, publish)
             except (OSError, ValueError, subprocess.CalledProcessError) as error:
                 raise RuntimeError(f'pin failed; inspect {path} and {source}') from error
         publish(path / 'state.json', initial)
@@ -214,7 +217,7 @@ def pin_task(root, repo, args):
 def run(args):
     # Git environment overrides take precedence over cwd, including inside a
     # scratch patch check. Refuse to direct writes into another checkout/index.
-    if args.command in ('pin', 'capture', 'rebuild'):
+    if args.command in ('pin', 'capture', 'rebuild', 'plan', 'release', 'delete', 'restore', 'archive-release'):
         for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'):
             if key in os.environ:
                 raise ValueError('remove Git override before worktree operations: ' + key)
@@ -458,6 +461,25 @@ def project_summary(root, args):
 
 def operate(root, repo, path, args):
     record, saved = read_task(root, path)
+    # Independent rebuild is a recovery path and never changes the old task.
+    # All other task actions must leave unfinished lifecycle evidence intact.
+    if args.command != 'rebuild':
+        lifecycle.require_phase(root, record)
+    if args.command in ('plan', 'release', 'delete', 'restore', 'archive-release'):
+        if git(root, 'ls-files', '--', '.source-compass'):
+            raise ValueError('task storage is tracked; do not remove tracked files')
+        if not record.get('task_id') or args.revision != record['revision']:
+            raise ValueError('stale task or revision')
+        if args.command == 'plan':
+            return lifecycle.preview(root, path, record, args.action)
+        if args.command == 'restore':
+            result = lifecycle.restore(root, path, record, publish)
+        else:
+            result = lifecycle.perform(root, path, record, args, publish)
+        if not result.get('deleted'):
+            result['revision'] = result['task_id'] + ':' + uuid4().hex
+            publish(path / 'state.json', result)
+        return result
     if args.command == 'reuse':
         return reuse(root, path, args)
     if args.command == 'migrate':
@@ -586,7 +608,7 @@ def compare(root, repo, record, saved, command):
                       task_id=record.get('task_id'), revision=record.get('revision'),
                       progress=record.get('progress'), mode=record.get('mode', 'workspace'),
                       source_root=str(root), source_head=record.get('source_head', repo['head']))
-        for key in ('fixed_layer', 'personal_layer', 'reading', 'learning', 'archived'):
+        for key in ('fixed_layer', 'personal_layer', 'reading', 'learning', 'archived', 'released'):
             if key in record:
                 result[key] = record[key]
         if 'last_step' in record:
@@ -609,6 +631,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    plan = commands.add_parser('plan', help='preview exact release/delete scope; records remain unless delete is confirmed')
+    plan.add_argument('task')
+    plan.add_argument('revision')
+    plan.add_argument('action', choices=('release', 'delete', 'archive-release'))
+    for name in ('release', 'delete', 'archive-release', 'restore'):
+        command = commands.add_parser(name, help='explicit local lifecycle operation; release breaks old source links, delete also removes records')
+        command.add_argument('task')
+        command.add_argument('revision')
+        if name != 'restore':
+            command.add_argument('token', help='exact preview token')
+            command.add_argument('--discard', type=json.loads, action='append', default=[], help='one exact preview change object, explicitly authorized')
+        command.add_argument('--confirm', action='store_true', required=True)
     listing = commands.add_parser('list', help='list unfinished unarchived local tasks, read-only')
     listing.add_argument('--all', action='store_true', help='include completed and archived tasks')
     commands.add_parser('overview', help='summarize valid recorded coverage, including archived tasks')
