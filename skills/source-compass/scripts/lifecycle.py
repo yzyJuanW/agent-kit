@@ -121,6 +121,50 @@ def ownership(root, folder, record):
     return claim
 
 
+def diagram_evidence(folder, nested):
+    """Accept only task-bound standalone diagram evidence, never old absolute paths.
+
+    This is a narrow asset exception, not permission to skip its .git subtree.
+    """
+    relative = nested.relative_to(folder).parts
+    if (len(relative) != 3 or relative[0] != 'diagrams' or relative[2] != 'evidence'
+            or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', relative[1])):
+        return False
+    manifest = nested.parent / 'manifest.json'
+    admin = nested / '.git'
+    if (manifest.is_symlink() or not manifest.is_file() or admin.is_symlink()
+            or not admin.is_dir() or nested.resolve() != nested):
+        return False
+    # Check links before invoking Git, which might otherwise read a linked
+    # config/object file before the outer inventory reaches that entry.
+    for current, directories, files in os.walk(nested, followlinks=False):
+        for name in directories + files:
+            entry = Path(current) / name
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                return False
+    try:
+        if re.search(r'^\s*\[include', (admin / 'config').read_text(), re.MULTILINE | re.IGNORECASE):
+            return False
+        info = json.loads(manifest.read_text())
+        record = json.loads((folder / 'state.json').read_text())
+        if (not record.get('task_id') or info.get('task_id') != record['task_id']
+                or info['revision'] == info['head']
+                or git(nested, 'rev-parse', '--absolute-git-dir') != str(admin)
+                or git(nested, 'rev-parse', '--path-format=absolute', '--git-common-dir') != str(admin)
+                or git(nested, 'rev-parse', 'HEAD') != info['revision']
+                or git(nested, 'remote', 'get-url', 'origin') != info['url']
+                or git(nested, 'config', 'protocol.allow') != 'never'
+                or (admin / 'objects/info/alternates').exists()):
+            return False
+        for name, saved in info['files'].items():
+            target = layers.validate_path(nested, name)
+            if hashlib.sha256(target.read_bytes()).hexdigest() != saved['sha256']:
+                return False
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+        return False
+    return True
+
+
 def tree(folder, source=False):
     """Fingerprint every ordinary disk file, including ignored and untracked data."""
     result = {}
@@ -129,8 +173,10 @@ def tree(folder, source=False):
         if source and base == folder:
             files = [name for name in files if name != '.git']
         for name in dirs:
-            if (base / name).is_symlink() or (base / name / '.git').exists():
-                raise ValueError('unknown nested directory: ' + str(base / name))
+            nested = base / name
+            if nested.is_symlink() or ((nested / '.git').exists()
+                    and (source or not diagram_evidence(folder, nested))):
+                raise ValueError('unknown nested directory: ' + str(nested))
         for name in files:
             path = base / name
             if path.is_symlink() or not path.is_file():

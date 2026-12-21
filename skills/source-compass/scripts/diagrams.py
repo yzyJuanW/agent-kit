@@ -9,7 +9,8 @@ import re
 import subprocess
 from datetime import datetime
 
-from tasks import git, read_task, repository, task_path
+import lifecycle
+from tasks import git, read_task, repository, source_root, task_path
 
 
 def read_record(path):
@@ -109,7 +110,7 @@ def source(root, head, name, allowed):
                   "index_blob": stage.split()[1] if stage else None}
 
 
-def prepare(root, task, head, args):
+def prepare(root, task, head, args, record):
     url = origin(root)
     files, contents = {}, {}
     for name in args.files:
@@ -120,20 +121,23 @@ def prepare(root, task, head, args):
     folder = new_folder(task, args.slug)
     repo, revision = snapshot(folder, url, contents) if changed else (root, head)
     result = {"directory": str(folder), "repo_root": str(repo), "url": url,
-              "head": head, "revision": revision, "files": files}
+              "head": head, "revision": revision, "files": files,
+              "task_id": record.get('task_id'), "source_root": str(root)}
     (folder / "manifest.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
 
 
-def check_snapshot(repo, info):
-    # A missing nested .git must not silently bind the snapshot to its parent.
-    if (repo.resolve() != repo or str(repo) != info["repo_root"]
+def check_snapshot(repo, info, historical=False):
+    # A missing/linked/externally managed .git cannot borrow a parent's identity.
+    if not lifecycle.diagram_evidence(repo.parents[2], repo):
+        raise ValueError('snapshot repository drift or missing trusted local evidence')
+    if (repo.resolve() != repo or (not historical and str(repo) != info["repo_root"])
             or git(repo, "rev-parse", "--show-toplevel") != str(repo)
             or origin(repo) != info["url"] or git(repo, "rev-parse", "HEAD") != info["revision"]):
         raise ValueError("snapshot repository drift")
 
 
-def verify(root, task, head, version):
+def verify(root, task, head, version, record, historical=False):
     """Recheck the sampled paths and actual pinned blobs immediately before handoff."""
     folder = task / "diagrams" / version
     manifest = folder / "manifest.json"
@@ -141,13 +145,34 @@ def verify(root, task, head, version):
             or manifest.resolve() != manifest):
         raise ValueError("invalid diagram version")
     info = read_record(manifest)
-    if str(folder) != info["directory"] or head != info["head"] or origin(root) != info["url"]:
-        raise ValueError("repository drift")
-    repo = root if info["repo_root"] == str(root) else folder / "evidence"
+    if not all(re.fullmatch('[0-9a-f]{40}', info[key]) for key in ('head', 'revision')):
+        raise ValueError('expected immutable evidence revisions')
+    if (not record.get('task_id') or info.get('task_id') != record['task_id']
+            or origin(root) != info['url']):
+        raise ValueError('repository or task identity drift')
+    if historical:
+        # Never follow the manifest's old absolute paths after a move/release.
+        # Direct pins use the bound repository's object store, not its HEAD.
+        local = info['revision'] != info['head']
+        repo = folder / 'evidence' if local else root
+        if local:
+            check_snapshot(repo, info, historical=True)
+        for name, saved in info['files'].items():
+            if not re.fullmatch(r'[a-zA-Z0-9_.+ /-]+', name) or any(p in ('', '.', '..', '.git') for p in name.split('/')):
+                raise ValueError('unsafe historical source')
+            data = subprocess.check_output(['git', 'cat-file', 'blob', f"{info['revision']}:{name}"], cwd=repo)
+            if hashlib.sha256(data).hexdigest() != saved['sha256']:
+                raise ValueError('historical evidence drift: ' + name)
+        return {'historical_verified': True, 'current_source': 'not-checked', 'manifest': info}
+    root = source_root(root, record)
+    head = record.get('source_head', head)
+    if str(folder) != info['directory'] or head != info['head'] or str(root) != info.get('source_root', str(root)):
+        raise ValueError('repository drift')
+    repo = root if info['revision'] == info['head'] else folder / 'evidence'
     if repo != root:
         check_snapshot(repo, info)
-    elif info["revision"] != head:
-        raise ValueError("repository drift")
+    elif info['revision'] != head:
+        raise ValueError('repository drift')
     for name, saved in info["files"].items():
         data, current = source(root, head, name, [name] if saved["index_blob"] is None else [])
         pinned = subprocess.check_output(["git", "cat-file", "blob", f"{info['revision']}:{name}"], cwd=repo)
@@ -170,6 +195,7 @@ def main():
     check = commands.add_parser("verify")
     check.add_argument("task")
     check.add_argument("version")
+    check.add_argument('--historical', action='store_true', help='verify fixed evidence only, not current disk or old HTML receipts')
     args = parser.parse_args()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
@@ -179,19 +205,21 @@ def main():
     root, repo = repository()
     task = task_path(root, args.task)
     record, saved = read_task(root, task)
-    if record.get('mode') in ('pinned', 'personal'):
-        raise ValueError('pinned source not supported for interactive diagrams; use a text diagram')
     # Also support callers using new + progress.md + snapshot before first save.
     if (not saved or not (record.get('progress') or (task / 'progress.md').is_file())
             or git(root, 'ls-files', '--', '.source-compass')):
         raise ValueError('expected an existing untracked task')
     git(root, "check-ignore", ".source-compass/probe")
-    if not re.fullmatch("[0-9a-f]{40}", repo["head"] or ""):
-        raise ValueError("expected a SHA-1 commit")
     if args.command == "prepare":
-        result = prepare(root, task, repo["head"], args)
+        if not record.get('task_id'):
+            raise ValueError('migrate legacy task before creating diagram evidence')
+        actual = source_root(root, record)
+        head = record.get('source_head', repo['head'])
+        if not re.fullmatch('[0-9a-f]{40}', head or ''):
+            raise ValueError('expected a SHA-1 reading commit')
+        result = prepare(actual, task, head, args, record)
     else:
-        result = verify(root, task, repo["head"], args.version)
+        result = verify(root, task, repo['head'], args.version, record, args.historical)
     print(json.dumps(result, indent=2))
 
 

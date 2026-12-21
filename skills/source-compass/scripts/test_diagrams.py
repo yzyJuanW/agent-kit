@@ -53,8 +53,59 @@ class DiagramTests(unittest.TestCase):
             task = self.cli('tasks', 'pin', 'fixed', commit, parent, '--confirm')
             self.task = task['task']
             self.cli('tasks', 'save', self.task, task['revision'], 'caller.py', progress='N1')
-            self.prepare(error='pinned')
-            self.assertFalse((Path(task['path']) / 'diagrams').exists())
+            self.source.write_bytes(b'new main checkout\n')
+            self.git('add', 'caller.py')
+            self.git('commit', '-qm', 'advance main')
+            info = self.prepare()
+            self.assertEqual(info['repo_root'], task['source_root'])
+            self.assertEqual(info['head'], commit)
+            self.assertEqual(info['files']['caller.py']['sha256'], __import__('hashlib').sha256(b'A\n').hexdigest())
+            self.cli('diagrams', 'verify', self.task, Path(info['directory']).name)
+            revision = self.cli('tasks', 'resume', self.task)['revision']
+            plan = self.cli('tasks', 'plan', self.task, revision, 'release')
+            self.cli('tasks', 'release', self.task, revision, plan['token'], '--confirm')
+            self.cli('diagrams', 'verify', self.task, Path(info['directory']).name, error='released')
+            history = self.cli('diagrams', 'verify', self.task, Path(info['directory']).name, '--historical')
+            self.assertTrue(history['historical_verified'])
+            self.assertEqual(history['current_source'], 'not-checked')
+
+    def test_local_evidence_is_a_narrow_lifecycle_asset_exception(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            task = self.cli('tasks', 'pin', 'local', 'HEAD', parent, '--confirm', '--personal')
+            self.task = task['task']
+            folder = Path(task['path'])
+            saved = self.cli('tasks', 'save', self.task, task['revision'], progress='S1 next S2')
+            source = Path(task['source_root']) / 'caller.py'
+            source.write_text('B\n')
+            info = self.prepare('--allow-snapshot')
+            saved = self.cli('tasks', 'capture', self.task, saved['revision'], '--confirm', '--disk', 'caller.py')
+            args = ('tasks', 'plan', self.task, saved['revision'], 'release')
+            plan = self.cli(*args)
+            self.assertTrue(any('/evidence/.git/' in path for path in plan['records']))
+            unknown = folder / 'unrelated'
+            unknown.mkdir()
+            self.git('-C', str(unknown), 'init', '-q')
+            self.cli(*args, error='unknown nested directory')
+            unknown.rename(Path(parent) / 'unrelated')
+            evidence = Path(info['repo_root'])
+            (evidence / '.git').rename(evidence / 'saved-admin')
+            (evidence / '.git').write_text('gitdir: ' + str(self.root / '.git') + '\n')
+            self.cli(*args, error='unknown nested directory')
+            (evidence / '.git').unlink()
+            (evidence / 'saved-admin').rename(evidence / '.git')
+            config = evidence / '.git/config'
+            config.rename(config.with_name('saved-config'))
+            config.symlink_to(self.root / '.git/config')
+            self.cli(*args, error='unknown nested directory')
+            config.unlink()
+            config.with_name('saved-config').rename(config)
+            self.git('-C', str(evidence), 'config', 'test.consent', 'changed')
+            self.cli('tasks', 'release', self.task, saved['revision'], plan['token'], '--confirm',
+                     error='preview changed')
+            plan = self.cli(*args)
+            self.cli('tasks', 'release', self.task, saved['revision'], plan['token'], '--confirm')
+            self.assertTrue(self.cli('diagrams', 'verify', self.task, Path(info['directory']).name,
+                                     '--historical')['historical_verified'])
 
     def test_published_task_does_not_advance(self):
         task = self.cli('tasks', 'new', 'published')
