@@ -17,6 +17,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 import layers
+import segments
 
 
 def git(root, *args):
@@ -109,6 +110,10 @@ def source_root(root, record):
     entries = git(source, 'ls-files', '-v', '-z').split('\0')
     if any(entry and (entry[0].islower() or entry[0] == 'S') for entry in entries):
         raise ValueError(f'pinned source drift: masked index entries in {source}')
+    # Segment-only saves need the same protection as legacy file fingerprints.
+    for name, expected_hash in {(s['path'], s['file_sha256']) for s in record.get('segments', {}).values()}:
+        if digest(source, name) != expected_hash:
+            raise ValueError(f'pinned segment drift: {name}')
     return source
 
 
@@ -304,10 +309,18 @@ def operate(root, repo, path, args):
         if not record or 'progress' in record:
             raise ValueError('use migrate or save')
         return save_snapshot(root, repo, snapshot, saved, args, source_root(root, record))
-    if args.command in ('save', 'capture', 'rebuild'):
+    if args.command in ('save', 'capture', 'rebuild', 'refresh'):
         if (not record.get('task_id') or args.revision != record['revision']
                 or not args.revision.startswith(record['task_id'] + ':')):
             raise ValueError('stale task or revision')
+        if args.command == 'refresh':
+            source = source_root(root, record)
+            compare(source, repo, record, saved, 'check')
+            segments.refresh(source, record, args.candidate, args.review)
+            ensure_local_storage(root)
+            record['revision'] = record['task_id'] + ':' + uuid4().hex
+            publish(path / 'state.json', record)
+            return record
         if args.command == 'rebuild':
             if record.get('mode') not in ('pinned', 'personal'):
                 raise ValueError('no fixed version')
@@ -336,12 +349,19 @@ def operate(root, repo, path, args):
             # Check the entire published set before applying removals or updates.
             compare(source, repo, record, previous, 'check')
         evidence = save_snapshot(root, repo, snapshot, previous, args, source)
+        if args.segment:
+            segments.add(source, record, args.segment)
         record.setdefault('mode', 'workspace')
         record.update(evidence, progress=progress,
                       revision=record['task_id'] + ':' + uuid4().hex)
         publish(path / 'state.json', record)
         return record
-    return compare(source_root(root, record), repo, record, saved, args.command)
+    source = source_root(root, record)
+    result = compare(source, repo, record, saved, args.command)
+    if record.get('segments'):
+        result['segments'] = record['segments']
+        result['locations'] = segments.locate(source, record['segments'], args.candidate)
+    return result
 
 
 def compare(root, repo, record, saved, command):
@@ -398,8 +418,12 @@ def main():
     snapshot.add_argument("task")
     snapshot.add_argument("files", nargs="*")
     snapshot.add_argument("--remove", action="append", default=[], metavar="OLD_PATH")
-    commands.add_parser('check').add_argument('task')
-    commands.add_parser('resume').add_argument('task')
+    refresh = commands.add_parser('refresh')
+    for command in (commands.add_parser('check'), commands.add_parser('resume'), refresh):
+        command.add_argument('task')
+        command.add_argument('--candidate', action='append', default=[], metavar='PATH')
+    refresh.add_argument('revision')
+    refresh.add_argument('--review', type=json.loads, action='append', required=True)
     migration = commands.add_parser('migrate')
     migration.add_argument('task')
     migration.add_argument('revision')
@@ -409,6 +433,7 @@ def main():
     save.add_argument('revision')
     save.add_argument('files', nargs='*')
     save.add_argument('--remove', action='append', default=[])
+    save.add_argument('--segment', type=json.loads, action='append', default=[])
     # Pin object identity across every Git child, including layers.py and the
     # checkout subprocesses spawned by worktree add. Leave user refs intact.
     os.environ['GIT_NO_REPLACE_OBJECTS'] = '1'

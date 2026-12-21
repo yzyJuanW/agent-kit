@@ -40,6 +40,136 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_dependency_move_needs_each_callers_review(self):
+        task = self.task('new', 'links')
+        name = task['task']
+        args = []
+        for key, text, deps in [('gate', 'def gate(): return True', []),
+                                ('run', 'from gate import gate; gate()', ['gate']),
+                                ('outer', 'import run', ['run'])]:
+            path = key + '.py'
+            (self.root / path).write_text(text + '\n')
+            args.extend(['--segment', json.dumps({'id': key, 'symbol': key, 'kind': 'body',
+                         'path': path, 'start': 1, 'end': 1, 'requires': deps, 'summary': key,
+                         'depth': '实现', 'scope': 'N1', 'view': '运行过程'})])
+        self.task('save', name, task['revision'], *args, progress='N1')
+        (self.root / 'gate.py').rename(self.root / 'other.py')
+        read = self.task('resume', name, '--candidate', 'other.py')
+        self.assertEqual(read['locations']['run']['affected_by'], ['gate'])
+        candidate = read['locations']['gate']['candidates'][0]
+        self.task('refresh', name, read['revision'], '--candidate', 'other.py', '--review',
+                  json.dumps(dict(id='gate', **candidate)))
+        read = self.task('resume', name)
+        for key in ('run', 'outer'):
+            self.assertEqual(read['locations'][key]['affected_by'], ['gate'])
+        # An unchanged caller cannot endorse a broken import by refreshing a link.
+        self.task('refresh', name, read['revision'], '--review', '{"id":"run"}', error='unchanged')
+        (self.root / 'run.py').write_text('from other import gate; gate()\n')
+        replacement = json.loads(args[3])
+        replacement.update(id='run2', summary='calls other.gate')
+        self.task('save', name, read['revision'], '--segment', json.dumps(replacement), progress='N1')
+        read = self.task('resume', name)
+        self.assertNotIn('affected_by', read['locations']['run2'])
+        self.assertIn('gate', read['locations']['outer']['affected_by'])
+        self.assertEqual(read['progress'], 'N1')
+
+    def test_inner_comment_and_stale_map_review(self):
+        task = self.task('new', 'read')
+        name = task['task']
+        self.source.write_text('def foo():\n    return 1\n')
+        item = {'id': 'x', 'kind': 'body', 'symbol': 'M.foo', 'scope': 'N1', 'summary': 'foo',
+                'path': 'caller.py', 'start': 1, 'end': 2, 'depth': '实现', 'view': '数据流'}
+        saved = self.task('save', name, task['revision'], '--segment', json.dumps(item), progress='N1')
+        self.source.write_text('def foo():\n    # note\n    return 1\n')
+        result = self.task('resume', name)
+        self.assertEqual(result['locations']['x']['status'], 'candidate')
+        match = result['locations']['x']['candidates'][0]
+        self.assertEqual(match['end'], 3)
+        self.source.write_text('def foo():\n    # note\n    return 2\n')
+        self.task('refresh', name, saved['revision'], '--review', json.dumps(dict(id='x', **match)),
+                  error='review')
+        result = self.task('resume', name)
+        self.assertEqual(result['revision'], saved['revision'])
+        self.assertEqual(result['locations']['x']['symbol_hints'][0]['line'], 1)
+        self.assertEqual(result['segments']['x']['end'], 2)
+
+    def test_segment_only_pin_cannot_reanchor_hidden_drift(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            task = self.task('pin', 'fixed', 'HEAD', parent, '--confirm')
+            item = {'id': 'x', 'kind': 'body', 'symbol': 'x', 'scope': 'N1', 'summary': 'x',
+                    'path': 'caller.py', 'start': 1, 'end': 1, 'depth': '实现', 'view': '数据流'}
+            saved = self.task('save', task['task'], task['revision'], '--segment', json.dumps(item),
+                              progress='N1')
+            source = Path(task['source_root']) / 'caller.py'
+            (self.root / '.git/info/attributes').write_text('caller.py text\n')
+            source.write_bytes(b'x = 1\r\n')
+            self.git('-C', str(source.parent), 'add', '--renormalize', source.name)
+            self.task('resume', task['task'], error='drift')
+            self.task('save', task['task'], saved['revision'], progress='N2', error='drift')
+            self.task('refresh', task['task'], saved['revision'], '--review', json.dumps({'id': 'x'}),
+                      error='drift')
+
+    def test_segment_location_and_review_are_independent(self):
+        task = self.task('new', 'read')
+        name = task['task']
+        body = 'def run():\n    return gate()\n'
+        self.source.write_text(body)
+        gate = self.root / 'gate.py'
+        gate.write_text('def gate():\n    return True\n')
+        progress = 'N1 → 下一待讲 N2；返回 S1'
+
+        def segment(key, path, symbol, start, end, kind='body', requires=()):
+            return json.dumps({'id': key, 'path': path, 'symbol': symbol, 'start': start, 'end': end,
+                               'kind': kind, 'requires': requires, 'scope': 'N1', 'depth': '实现',
+                               'view': '运行过程', 'summary': symbol + ' control flow'})
+
+        saved = self.task('save', name, task['revision'],
+                          '--segment', segment('run', 'caller.py', 'run', 1, 2),
+                          '--segment', segment('gate', 'gate.py', 'gate', 1, 2),
+                          '--segment', segment('call', 'caller.py', 'run', 2, 2, 'call', ['run', 'gate']),
+                          progress=progress)
+        self.source.write_text('# heading\n' + body)
+        read = self.task('resume', name)
+        self.assertEqual(read['revision'], saved['revision'])
+        self.assertEqual(read['segments']['run']['start'], 1)
+        self.assertEqual(read['locations']['run']['status'], 'candidate')
+        self.assertEqual(read['locations']['gate']['status'], 'unchanged')
+        self.assertEqual(read['locations']['run']['candidates'][0]['start'], 2)
+        refreshed = self.task('refresh', name, read['revision'], '--review',
+                              json.dumps(dict(id='run', **read['locations']['run']['candidates'][0])))
+        self.assertEqual(refreshed['progress'], progress)
+        self.assertEqual(refreshed['segments']['run']['start'], 2)
+        moved = self.root / 'moved.py'
+        self.source.rename(moved)
+        duplicate = self.root / 'duplicate.py'
+        duplicate.write_text(body)
+        args = ('--candidate', moved.name, '--candidate', duplicate.name)
+        ambiguous = self.task('resume', name, *args)
+        self.assertEqual(ambiguous['locations']['run']['status'], 'ambiguous')
+        choice = json.dumps(dict(id='run', **ambiguous['locations']['run']['candidates'][0]))
+        self.task('refresh', name, refreshed['revision'], *args, '--review', choice, error='ambiguous')
+        self.assertEqual(self.task('resume', name, *args), ambiguous)
+        duplicate.unlink()
+        moved_read = self.task('resume', name, '--candidate', moved.name)
+        reviews = []
+        for key in ('run', 'call'):
+            candidate = moved_read['locations'][key]['candidates'][0]
+            reviews.extend(['--review', json.dumps(dict(id=key, **candidate))])
+        new = self.task('refresh', name, refreshed['revision'], '--candidate', moved.name, *reviews)
+        self.assertEqual(new['segments']['call']['path'], moved.name)
+        gate.write_text('def gate():\n    return False\n')
+        check = self.task('resume', name)
+        self.assertEqual(check['locations']['gate']['status'], 'review')
+        self.assertEqual(check['locations']['call']['affected_by'], ['gate'])
+        self.assertEqual(check['locations']['run']['status'], 'unchanged')
+        self.task('save', name, new['revision'], 'gate.py', '--segment',
+                  segment('other', 'gate.py', 'gate', 2, 2), progress=progress)
+        result = self.task('resume', name)
+        self.assertEqual(result['locations']['gate']['status'], 'review')
+        self.assertEqual(result['locations']['other']['status'], 'unchanged')
+        self.assertEqual(result['locations']['call']['affected_by'], ['gate'])
+        self.assertEqual(result['progress'], progress)
+
     def test_rebuild_ignores_replacement_of_base_commit(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as parent:
             base = self.git('rev-parse', 'HEAD')
