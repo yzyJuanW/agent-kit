@@ -47,6 +47,15 @@ class DiagramTests(unittest.TestCase):
     def prepare(self, *args, error=None):
         return self.cli("diagrams", "prepare", self.task, "sequence-call", "caller.py", *args, error=error)
 
+    def test_pinned_diagram_never_samples_main_checkout(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            commit = self.git('rev-parse', 'HEAD')
+            task = self.cli('tasks', 'pin', 'fixed', commit, parent, '--confirm')
+            self.task = task['task']
+            self.cli('tasks', 'save', self.task, task['revision'], 'caller.py', progress='N1')
+            self.prepare(error='pinned')
+            self.assertFalse((Path(task['path']) / 'diagrams').exists())
+
     def test_published_task_does_not_advance(self):
         task = self.cli('tasks', 'new', 'published')
         self.task = task['task']

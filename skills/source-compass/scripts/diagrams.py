@@ -179,6 +179,8 @@ def main():
     root, repo = repository()
     task = task_path(root, args.task)
     record, saved = read_task(root, task)
+    if record.get('mode') == 'pinned':
+        raise ValueError('pinned source not supported for interactive diagrams; use a text diagram')
     # Also support callers using new + progress.md + snapshot before first save.
     if (not saved or not (record.get('progress') or (task / 'progress.md').is_file())
             or git(root, 'ls-files', '--', '.source-compass')):

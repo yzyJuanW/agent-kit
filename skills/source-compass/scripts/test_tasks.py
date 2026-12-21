@@ -40,6 +40,93 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_pin_rejects_ambiguous_branch_and_tag(self):
+        self.git('tag', 'main')
+        self.git('commit', '--allow-empty', '-qm', 'advance')
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            self.task('pin', 'flow', 'main', parent, '--confirm', error='ambiguous ref')
+            self.assertFalse((self.root / '.source-compass').exists())
+            self.assertEqual(list(Path(parent).iterdir()), [])
+            created = self.task('pin', 'flow', 'refs/heads/main', parent, '--confirm')
+            self.assertEqual(created['source_head'], self.git('rev-parse', 'HEAD'))
+
+    def test_pinned_hidden_drift_blocks_all_updates(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            task = self.task('pin', 'fixed', 'HEAD', parent, '--confirm')
+            name = task['task']
+            source = Path(task['source_root']) / 'caller.py'
+            saved = self.task('save', name, task['revision'], 'caller.py', progress='N1')
+            self.git('-C', str(source.parent), 'update-index', '--assume-unchanged', source.name)
+            source.write_text('hidden')
+            self.assertEqual(self.git('-C', str(source.parent), 'status', '--porcelain'), '')
+            self.task('resume', name, error='drift')
+            self.git('-C', str(source.parent), 'update-index', '--no-assume-unchanged', source.name)
+            # Git canonicalizes CRLF here, but the reviewed disk bytes changed.
+            (self.root / '.git/info/attributes').write_text('caller.py text\n')
+            source.write_bytes(b'x = 1\r\n')
+            self.git('-C', str(source.parent), 'add', '--renormalize', source.name)
+            self.assertEqual(self.git('-C', str(source.parent), 'status', '--porcelain'), '')
+            for command in ('resume', 'check'):
+                self.task(command, name, error='drift')
+            for args in ((), ('caller.py',), ('--remove', 'caller.py')):
+                self.task('save', name, saved['revision'], *args, progress='N2', error='drift')
+            self.assertEqual(source.read_bytes(), b'x = 1\r\n')
+            self.assertEqual(self.source.read_bytes(), b'x = 1\n')
+            source.write_bytes(b'x = 1\n')
+            self.git('-C', str(source.parent), 'add', '--renormalize', source.name)
+            restored = self.task('resume', name)
+            self.assertEqual(restored['revision'], saved['revision'])
+            self.assertEqual(restored['progress'], 'N1')
+
+    def test_pin_preflight_does_not_create_tasks_or_worktrees(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            before = self.git('worktree', 'list', '--porcelain')
+            self.task('pin', 'flow', 'HEAD', parent, error='--confirm')
+            self.task('pin', 'flow', 'HEAD', str(self.root), '--confirm', error='outside')
+            self.source.write_text('disk')
+            self.task('pin', 'flow', 'HEAD', parent, '--confirm', error='--commit-only')
+            self.assertEqual(self.git('worktree', 'list', '--porcelain'), before)
+            self.assertFalse((self.root / '.source-compass').exists())
+            self.root = self.root / 'empty'
+            self.root.mkdir()
+            self.git('init', '-q', '-b', 'main')
+            self.task('pin', 'flow', 'HEAD', parent, '--confirm', error='no commit')
+            self.assertFalse((self.root / '.source-compass').exists())
+            self.assertEqual(list(Path(parent).iterdir()), [])
+
+    def test_pinned_reading_survives_branch_advance(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            commit = self.git('rev-parse', 'HEAD')
+            self.source.write_text('staged')
+            self.git('add', 'caller.py')
+            self.source.write_text('disk')
+            index = self.root / '.git/index'
+            before = index.read_bytes()
+            task = self.task('pin', 'flow', 'main', parent, '--confirm', '--commit-only')
+            source = Path(task['source_root'])
+            self.assertEqual(source.parent, Path(parent).resolve())
+            self.assertEqual(self.git('-C', str(source), 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD')
+            self.assertEqual(Path(task['path']).parent, self.root / '.source-compass')
+            self.assertEqual(self.git('branch', '--show-current'), 'main')
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(self.source.read_text(), 'disk')
+            name = task['task']
+            link = f'vscode://file{source}/caller.py:1'
+            self.task('save', name, task['revision'], 'caller.py', progress=link)
+            self.git('commit', '-qm', 'advance')
+            restored = self.task('resume', name)
+            self.assertEqual(restored['mode'], 'pinned')
+            self.assertEqual(restored['source_head'], commit)
+            self.assertEqual(restored['source_root'], str(source))
+            self.assertEqual(restored['progress'], link)
+            self.assertEqual((source / 'caller.py').read_text(), 'x = 1\n')
+            self.assertEqual(restored['unchanged'], ['caller.py'])
+            self.assertEqual(self.task('check', name)['unchanged'], ['caller.py'])
+            (source / 'caller.py').write_text('drift')
+            self.task('resume', name, error='drift')
+            self.task('save', name, restored['revision'], progress='bad', error='drift')
+            self.assertEqual((source / 'caller.py').read_text(), 'drift')
+
     def test_resume_in_new_process(self):
         task = self.task('new', 'flow')
         progress = ('# 目标：调用链\nStatus: paused\n路线 N1→N2(跳过)；待查错误路径\n'

@@ -80,7 +80,29 @@ def publish(path, record):
     Path(temp.name).replace(path)
 
 
-def new_task(root, slug, repo):
+def source_root(root, record):
+    """Validate a pinned checkout before using it, including before first save."""
+    if record.get('mode') != 'pinned':
+        return root
+    source = Path(record['source_root'])
+    common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    if (source.resolve() != source or not (source / '.git').is_file()
+            or git(source, 'rev-parse', '--show-toplevel') != str(source)
+            or git(source, 'rev-parse', '--path-format=absolute', '--git-common-dir') != common
+            or git(source, 'rev-parse', 'HEAD') != record['source_head']
+            or git(source, 'rev-parse', '--abbrev-ref', 'HEAD') != 'HEAD'
+            or git(source, '--no-optional-locks', 'status', '--porcelain', '--ignored',
+                   '--untracked-files=all', '--ignore-submodules=none')):
+        raise ValueError(f'pinned source drift: {source}; stop and confirm')
+    # Lowercase tags denote assume-unchanged; S denotes skip-worktree.
+    # Both can hide edits from status even before the first fingerprint.
+    entries = git(source, 'ls-files', '-v', '-z').split('\0')
+    if any(entry and (entry[0].islower() or entry[0] == 'S') for entry in entries):
+        raise ValueError(f'pinned source drift: masked index entries in {source}')
+    return source
+
+
+def new_task(root, slug, repo, pin=None):
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise ValueError("slug must use lowercase ASCII words, digits and hyphens")
     # Never overwrite, including two same-day tasks with the same slug.
@@ -97,11 +119,23 @@ def new_task(root, slug, repo):
             continue
         task_id = uuid4().hex
         initial = {'task_id': task_id, 'revision': task_id + ':' + uuid4().hex, 'repository': repo}
+        if pin:
+            parent, commit = pin
+            source = parent / ('source-compass-' + task_id)
+            initial.update(mode='pinned', source_root=str(source), source_head=commit)
+            # Do not run the project's post-checkout hook. Never retry or remove
+            # a partial worktree automatically: report both paths for inspection.
+            try:
+                git(root, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add',
+                    '--detach', str(source), commit)
+                source_root(root, initial)
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                raise RuntimeError(f'pin failed; inspect {path} and {source}') from error
         publish(path / 'state.json', initial)
         return dict(task=name, path=str(path), **initial)
 
 
-def save_snapshot(root, repo, snapshot, saved, args):
+def save_snapshot(root, repo, snapshot, saved, args, source):
     if args.command == 'snapshot' and not args.files and not args.remove:
         raise ValueError("specify reviewed files or --remove")
     ensure_local_storage(root)
@@ -110,17 +144,49 @@ def save_snapshot(root, repo, snapshot, saved, args):
     for relative in args.remove:
         del files[relative]
     for relative in args.files:
-        files[relative] = digest(root, relative)
+        files[relative] = digest(source, relative)
     result = {"repository": repo, "files": files}
     if args.command == 'snapshot':
         publish(snapshot, result)
     return result
 
 
+def pin_task(root, repo, args):
+    """Resolve the moving ref once, before writing either directory."""
+    parent = Path(args.parent).resolve(strict=True)
+    common = Path(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
+    if not parent.is_dir() or parent.is_relative_to(root) or parent.is_relative_to(common):
+        raise ValueError('choose an existing directory outside the repository')
+    if not repo['head']:
+        raise ValueError('no commit available to pin')
+    # --verify alone may silently select a tag over a same-named branch.
+    # Resolve only a unique symbolic name or a hexadecimal object ID.
+    ref = args.ref
+    if ref != 'HEAD' and not ref.startswith('refs/'):
+        candidates = ('refs/' + ref, 'refs/tags/' + ref, 'refs/heads/' + ref,
+                      'refs/remotes/' + ref, 'refs/remotes/' + ref + '/HEAD')
+        names = git(root, 'for-each-ref', '--format=%(refname)', '--', *candidates).splitlines()
+        matches = set(names).intersection(candidates)
+        if len(matches) > 1 or (matches and re.fullmatch('[0-9a-fA-F]{4,64}', ref)):
+            raise ValueError('ambiguous ref; specify a full ref or object ID')
+        if matches:
+            ref = matches.pop()
+        elif not re.fullmatch('[0-9a-fA-F]{4,64}', ref):
+            raise ValueError('expected a branch, HEAD or commit ID')
+    commit = git(root, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}')
+    if not args.commit_only and git(root, '--no-optional-locks', 'status', '--porcelain',
+                                    '--untracked-files=all', '--ignore-submodules=none'):
+        raise ValueError('local changes; confirm --commit-only to exclude them')
+    return new_task(root, args.slug, repo, (parent, commit))
+
+
 def run(args):
     root, repo = repository()
     if args.command == "new":
         return new_task(root, args.slug, repo)
+
+    if args.command == 'pin':
+        return pin_task(root, repo, args)
 
     path = task_path(root, args.task)
     if not path.is_dir():
@@ -206,7 +272,7 @@ def operate(root, repo, path, args):
     if args.command == 'snapshot':
         if not record or 'progress' in record:
             raise ValueError('use migrate or save')
-        return save_snapshot(root, repo, snapshot, saved, args)
+        return save_snapshot(root, repo, snapshot, saved, args, source_root(root, record))
     if args.command == 'save':
         if (not record.get('task_id') or args.revision != record['revision']
                 or not args.revision.startswith(record['task_id'] + ':')):
@@ -217,12 +283,18 @@ def operate(root, repo, path, args):
         # Standalone snapshots have no associated reading step. Only carry
         # forward evidence from a previously published step of this task.
         previous = saved if 'progress' in record else None
-        evidence = save_snapshot(root, repo, snapshot, previous, args)
-        record.update(evidence, progress=progress, mode='workspace',
+        # stdin may block: check the checkout after receiving the full step.
+        source = source_root(root, record)
+        if previous and record.get('mode') == 'pinned':
+            # Check the entire published set before applying removals or updates.
+            compare(source, repo, record, previous, 'check')
+        evidence = save_snapshot(root, repo, snapshot, previous, args, source)
+        record.setdefault('mode', 'workspace')
+        record.update(evidence, progress=progress,
                       revision=record['task_id'] + ':' + uuid4().hex)
         publish(path / 'state.json', record)
         return record
-    return compare(root, repo, record, saved, args.command)
+    return compare(source_root(root, record), repo, record, saved, args.command)
 
 
 def compare(root, repo, record, saved, command):
@@ -235,7 +307,8 @@ def compare(root, repo, record, saved, command):
         result.update(status='legacy' if record.get('legacy') else status,
                       legacy_origin=record.get('legacy_origin', False),
                       task_id=record.get('task_id'), revision=record.get('revision'),
-                      progress=record.get('progress'), mode='workspace')
+                      progress=record.get('progress'), mode=record.get('mode', 'workspace'),
+                      source_root=str(root), source_head=record.get('source_head', repo['head']))
     if not saved:
         return result
     for relative, old in saved["files"].items():
@@ -245,6 +318,8 @@ def compare(root, repo, record, saved, command):
             result["missing"].append(relative)
             continue
         result["unchanged" if current == old else "changed"].append(relative)
+    if record.get('mode') == 'pinned' and (result['changed'] or result['missing']):
+        raise ValueError(f"pinned source drift: changed={result['changed']} missing={result['missing']}")
     return result
 
 
@@ -252,6 +327,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    pin = commands.add_parser('pin')
+    pin.add_argument('slug')
+    pin.add_argument('ref')
+    pin.add_argument('parent')
+    pin.add_argument('--confirm', action='store_true', required=True)
+    pin.add_argument('--commit-only', action='store_true')
     snapshot = commands.add_parser("snapshot")
     snapshot.add_argument("task")
     snapshot.add_argument("files", nargs="*")
