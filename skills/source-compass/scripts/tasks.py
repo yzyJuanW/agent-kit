@@ -18,6 +18,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 import annotations
+import bindings
 import layers
 import lifecycle
 import segments
@@ -153,6 +154,10 @@ def new_task(root, slug, repo, pin=None):
                 lifecycle.register(root, path, initial, publish)
             except (OSError, ValueError, subprocess.CalledProcessError) as error:
                 raise RuntimeError(f'pin failed; inspect {path} and {source}') from error
+        hint = bindings.repository_hint(root)
+        if hint:
+            initial['repository_hint'] = hint
+        bindings.register(root, path, initial, publish)
         publish(path / 'state.json', initial)
         return dict(task=name, path=str(path), **initial)
 
@@ -218,11 +223,19 @@ def pin_task(root, repo, args):
 def run(args):
     # Git environment overrides take precedence over cwd, including inside a
     # scratch patch check. Refuse to direct writes into another checkout/index.
-    if args.command in ('pin', 'capture', 'rebuild', 'plan', 'release', 'delete', 'restore', 'archive-release'):
-        for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'):
+    if args.command in ('pin', 'capture', 'rebuild', 'plan', 'release', 'delete', 'restore', 'archive-release',
+                         'rebind-plan', 'rebind'):
+        overrides = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR')
+        if args.command in ('rebind-plan', 'rebind'):
+            overrides += ('GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES')
+        for key in overrides:
             if key in os.environ:
                 raise ValueError('remove Git override before worktree operations: ' + key)
     root, repo = repository()
+    if args.command == 'rebind-plan':
+        return bindings.plan(root, repo, args, task_path)[0]
+    if args.command == 'rebind':
+        return bindings.rebind(root, repo, args, task_path, ensure_local_storage, publish, migrate)
     if args.command == "new":
         return new_task(root, args.slug, repo)
 
@@ -264,6 +277,8 @@ def read_task(root, path):
         raise ValueError(f'invalid state: {state}: {error}') from error
     if record and record['repository']['root'] != str(root):
         raise ValueError('repository root differs')
+    if record:
+        bindings.check(root, path, record)
     if 'progress' in record:
         return record, record
     return read_unpublished(root, path, record)
@@ -292,7 +307,7 @@ def read_unpublished(root, path, record):
     return record, saved
 
 
-def migrate(root, repo, path, record, saved, revision):
+def migrate(root, repo, path, record, saved, revision, bind=True):
     if not record.get('legacy') or revision != record['revision']:
         raise ValueError('stale or non-legacy task')
     if not record['progress'].strip():
@@ -303,6 +318,13 @@ def migrate(root, repo, path, record, saved, revision):
               'mode': 'workspace', 'progress': record['progress'], 'legacy_origin': True,
               'repository': saved['repository'] if saved else repo,
               'files': saved['files'] if saved else {}}
+    # A receiving stage is not the final local task directory. Its caller
+    # registers only after checking/rebuilding everything for publication.
+    if bind:
+        hint = bindings.repository_hint(root)
+        if hint:
+            result['repository_hint'] = hint
+        bindings.register(root, path, result, publish)
     publish(path / 'state.json', result)
     return result
 
@@ -654,6 +676,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    for name in ('rebind-plan', 'rebind'):
+        binding = commands.add_parser(name, help='verify a manually copied task; no old write or worktree authority is inherited')
+        binding.add_argument('directory', help='copied task directory, retained unchanged')
+        binding.add_argument('--name', help='desired local slug-YYYY-MM-DD[-NN] directory')
+        binding.add_argument('--repository-hint', help='explicit expected sanitized origin when old records lack a clue')
+        binding.add_argument('--parent', help='authorized outside parent for a fresh fixed/personal worktree')
+        if name == 'rebind':
+            binding.add_argument('token', help='exact token from rebind-plan')
+            binding.add_argument('--confirm', action='store_true', required=True)
     for name in ('annotation-plan', 'annotate'):
         annotation = commands.add_parser(name, help='requested annotation bytes only; Agent verifies consent and comment-only semantics')
         annotation.add_argument('task')

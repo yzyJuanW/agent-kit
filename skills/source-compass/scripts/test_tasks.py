@@ -237,7 +237,7 @@ class TaskTests(unittest.TestCase):
         # A portable record cannot claim even the exact same local worktree.
         copy = name + '-02'
         shutil.copytree(task['path'], self.root / '.source-compass' / copy)
-        self.task('plan', copy, saved['revision'], 'release', error='ownership mismatch')
+        self.task('plan', copy, saved['revision'], 'release', error='local binding differs')
         self.git('worktree', 'lock', str(source))
         self.task('plan', name, saved['revision'], 'release', error='locked')
         self.git('worktree', 'unlock', str(source))
@@ -863,20 +863,26 @@ class TaskTests(unittest.TestCase):
             self.assertEqual((source / 'caller.py').read_text(), 'drift')
 
     def test_resume_in_new_process(self):
+        # Simulate a later local date without moving the bound task directory.
+        self.env['TZ'] = 'UTC+12'
         task = self.task('new', 'flow')
+        name = task['task']
         progress = ('# 目标：调用链\nStatus: paused\n路线 N1→N2(跳过)；待查错误路径\n'
                     '默认实现，S2 临时细读，数据流；下一处 caller.py:2\n'
                     '栈 N1:调用后/实现/运行过程 → S1:尾段/概览/接口')
         self.source.write_text('a = 1\nb = 2\n')
-        self.task('save', task['task'], task['revision'], 'caller.py', progress=progress)
-        renamed = 'flow-2001-01-01'
-        Path(task['path']).rename(self.root / '.source-compass' / renamed)
-        result = self.task('resume', renamed)
+        self.task('save', name, task['revision'], 'caller.py', progress=progress)
+        self.env['TZ'] = 'UTC-14'
+        result = self.task('resume', name)
         self.assertEqual(result['task_id'], task['task_id'])
         self.assertEqual(result['progress'], progress)
         self.assertEqual(result['unchanged'], ['caller.py'])
-        self.task('save', renamed, task['revision'], progress='stale', error='stale')
-        self.assertEqual(self.task('resume', renamed), result)
+        self.task('save', name, task['revision'], progress='stale', error='stale')
+        self.assertEqual(self.task('resume', name), result)
+
+        renamed = 'flow-2001-01-01'
+        Path(task['path']).rename(self.root / '.source-compass' / renamed)
+        self.task('resume', renamed, error='local binding differs')
 
     def test_first_save_only_publishes_reviewed_evidence(self):
         task = self.task('new', 'draft')
@@ -1010,8 +1016,14 @@ class TaskTests(unittest.TestCase):
         self.task("new", "中文", error="ASCII")
         first = self.task("new", "read")
         old = "read-2000-01-01"
-        # Construct a historical task rather than changing the machine clock.
-        Path(first["path"]).rename(self.root / ".source-compass" / old)
+        # Historical modern records predate local binding credentials. Build
+        # that fixture explicitly; renaming a new bound task must now fail.
+        historical = self.root / '.source-compass' / old
+        Path(first['path']).rename(historical)
+        record = json.loads((historical / 'state.json').read_text())
+        record.pop('binding_id')
+        (historical / 'state.json').write_text(json.dumps(record))
+        (self.root / '.git/source-compass-bindings' / (first['task_id'] + '.json')).unlink()
         self.task("check", old, error="no snapshot")
         snapshot = self.root / ".source-compass" / old / "snapshot.json"
         snapshot.write_text("{")
