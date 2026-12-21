@@ -22,6 +22,7 @@ import bindings
 import layers
 import lifecycle
 import segments
+import transfers
 
 
 def git(root, *args):
@@ -224,14 +225,16 @@ def run(args):
     # Git environment overrides take precedence over cwd, including inside a
     # scratch patch check. Refuse to direct writes into another checkout/index.
     if args.command in ('pin', 'capture', 'rebuild', 'plan', 'release', 'delete', 'restore', 'archive-release',
-                         'rebind-plan', 'rebind'):
+                         'rebind-plan', 'rebind', 'export-plan', 'export', 'import-plan', 'import'):
         overrides = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR')
-        if args.command in ('rebind-plan', 'rebind'):
+        if args.command in ('rebind-plan', 'rebind', 'export-plan', 'export', 'import-plan', 'import'):
             overrides += ('GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES')
         for key in overrides:
             if key in os.environ:
                 raise ValueError('remove Git override before worktree operations: ' + key)
     root, repo = repository()
+    if args.command in ('import-plan', 'import'):
+        return transfers.import_archive(root, repo, args, task_path, ensure_local_storage, publish, migrate)
     if args.command == 'rebind-plan':
         return bindings.plan(root, repo, args, task_path)[0]
     if args.command == 'rebind':
@@ -488,6 +491,10 @@ def operate(root, repo, path, args):
     # All other task actions must leave unfinished lifecycle evidence intact.
     if args.command != 'rebuild':
         lifecycle.require_phase(root, record)
+    if args.command in ('export-plan', 'export'):
+        if args.command == 'export-plan':
+            return transfers.export_plan(root, path, record, args)[0]
+        return transfers.export(root, path, record, args)
     if args.command in ('plan', 'release', 'delete', 'restore', 'archive-release'):
         if git(root, 'ls-files', '--', '.source-compass'):
             raise ValueError('task storage is tracked; do not remove tracked files')
@@ -676,6 +683,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("slug")
+    for name in ('export-plan', 'export'):
+        transfer = commands.add_parser(name, help='explicit carrier/path selection; records and patches may contain sensitive source')
+        transfer.add_argument('task')
+        transfer.add_argument('revision')
+        transfer.add_argument('--select', action='append', default=[], help='exact file:PATH or fixed_layer:PATH/personal_layer:PATH from preview')
+        if name == 'export':
+            transfer.add_argument('token')
+            transfer.add_argument('output', help='new private ZIP; never overwrite')
+            transfer.add_argument('--confirm', required=True, action='store_true')
+    for name in ('import-plan', 'import'):
+        transfer = commands.add_parser(name, help='isolate archive, then verify and bind through the manual-copy contract')
+        transfer.add_argument('archive')
+        transfer.add_argument('--name')
+        transfer.add_argument('--repository-hint')
+        transfer.add_argument('--parent')
+        if name == 'import':
+            transfer.add_argument('token')
+            transfer.add_argument('--confirm', required=True, action='store_true')
     for name in ('rebind-plan', 'rebind'):
         binding = commands.add_parser(name, help='verify a manually copied task; no old write or worktree authority is inherited')
         binding.add_argument('directory', help='copied task directory, retained unchanged')
