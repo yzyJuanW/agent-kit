@@ -40,6 +40,110 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_reuse_target_review_overrides_source_understanding(self):
+        source = self.task('new', 'source')
+        item = {'id': 'source-a', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
+                'scope': 'A', 'summary': 'x', 'start': 1, 'end': 1,
+                'depth': '实现', 'view': '运行过程'}
+        saved = self.task('save', source['task'], source['revision'], '--step', 'A',
+                          '--segment', json.dumps(item), '--learning', '{"source-a":"understood"}',
+                          progress='A')
+        target = self.task('new', 'target')
+        current = self.task('save', target['task'], target['revision'], '--segment',
+                            json.dumps(dict(item, id='local-a')), progress='A')
+        current = self.task('mark', target['task'], current['revision'], 'local-a', 'review')
+        for policy in ('smart', 'new-only'):
+            result = self.task('reuse', target['task'], '--request', json.dumps(item), '--policy', policy)
+            self.assertEqual(result['candidates'][0]['action'], 'review')
+        # An unrelated range must not inherit the source's coincident ID.
+        current = self.task('mark', target['task'], current['revision'], 'local-a', 'understood')
+        self.task('mark', target['task'], current['revision'], 'source-a', 'review')
+        result = self.task('reuse', target['task'], '--request', json.dumps(item))
+        self.assertEqual(result['candidates'][0]['action'], 'summarize')
+        self.task('delivery', source['task'], saved['revision'], 'interrupted')
+        result = self.task('reuse', target['task'], '--request', json.dumps(item))
+        self.assertEqual(result['candidates'][0]['action'], 'replay')
+
+    def test_reuse_historical_interruption_and_target_drift(self):
+        source = self.task('new', 'source')
+        item = {'id': 'A', 'kind': 'body', 'path': 'caller.py', 'symbol': 'x',
+                'scope': 'A', 'summary': 'x', 'start': 1, 'end': 1,
+                'depth': '实现', 'view': '运行过程'}
+        saved = self.task('save', source['task'], source['revision'], '--step', 'A 的历史讲解',
+                          '--segment', json.dumps(item), progress='至 A')
+        first_id = saved['last_step']['id']
+        saved = self.task('delivery', source['task'], saved['revision'], 'interrupted')
+        other = dict(item, id='B', scope='B')
+        self.task('save', source['task'], saved['revision'], '--step', '后来的 B',
+                  '--segment', json.dumps(other), progress='至 B')
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            target = self.task('pin', 'target', 'HEAD', parent, '--confirm', '--personal')
+            args = ('reuse', target['task'], '--request', json.dumps(item))
+            candidate = self.task(*args)['candidates'][0]
+            self.assertEqual(candidate['step_id'], first_id)
+            self.assertEqual(candidate['action'], 'replay')
+            self.assertEqual(self.task('replay', source['task'], '--step-id', first_id)['content'],
+                             'A 的历史讲解')
+            # Reported interruption takes priority, even for a different target version.
+            Path(target['source_root'], 'caller.py').write_text('x = 99\n')
+            self.assertEqual(self.task(*args)['candidates'][0]['action'], 'replay')
+            changed = self.task('reuse', target['task'], '--request', json.dumps(other))
+            self.assertEqual(changed['candidates'][0]['action'], 'review')
+            resumed = self.task('resume', source['task'])
+            marked = self.task('mark', source['task'], resumed['revision'], 'A', 'review')
+            self.assertEqual(marked['learning']['A'], 'review')
+
+    def test_reuse_history_relations_and_whole_round_undo(self):
+        origin = self.task('new', 'abcd')
+        name = origin['task']
+        def item(key, kind='body', view='运行过程', depth='实现'):
+            return {'id': key, 'kind': kind, 'symbol': key, 'scope': key, 'summary': key,
+                    'path': 'caller.py', 'start': 1, 'end': 1, 'view': view, 'depth': depth}
+        saved = origin
+        for key in ('A', 'B', 'C'):
+            saved = self.task('save', name, saved['revision'], '--step', '讲 ' + key,
+                              '--segment', json.dumps(item(key)), progress='至 ' + key)
+            saved = self.task('mark', name, saved['revision'], key, 'understood')
+        target = self.task('new', 'aefd')
+        baseline = self.task('save', target['task'], target['revision'], progress='待讲 A E F D')
+        def query(request, *args):
+            return self.task('reuse', target['task'], '--request', json.dumps(request), *args)
+        source_before = self.task('resume', name)
+        common = query(item('A'))['candidates']
+        self.assertEqual(len(common), 1)
+        self.assertEqual(common[0]['action'], 'summarize')
+        self.assertEqual(common[0]['task_id'], origin['task_id'])
+        self.assertTrue(common[0]['requires_review'])
+        self.assertEqual(query(item('D'))['candidates'], [])
+        self.assertEqual(query(item('A', 'call'))['candidates'], [])
+        self.assertEqual(query(item('A', view='数据流'))['candidates'][0]['action'], 'supplement')
+        self.assertEqual(query(item('A', depth='细读'))['candidates'][0]['action'], 'supplement')
+        self.assertEqual(query(item('A'), '--policy', 'reread')['candidates'], [])
+        self.assertEqual(query(item('A'), '--policy', 'new-only')['candidates'][0]['action'], 'omit')
+        self.assertEqual(query(item('A'), '--source', target['task'])['candidates'], [])
+        step = self.task('save', target['task'], baseline['revision'], '--step', '回顾 A；补 A→E',
+                         '--reading', json.dumps({'references': common}),
+                         '--segment', json.dumps(item('AE', 'call')), progress='A 回顾；下一 E')
+        # A pure source reference must not become an independent A-body owner.
+        third = self.task('new', 'third')
+        result = self.task('reuse', third['task'], '--request', json.dumps(item('A')))
+        self.assertEqual(len(result['candidates']), 1)
+        self.assertEqual(self.task('resume', name), source_before)
+        # The latest source step is C, not A; retracting C leaves older A valid.
+        self.task('undo', name, saved['revision'], '--confirm')
+        self.assertEqual(len(query(item('A'))['candidates']), 1)
+        self.assertEqual(query(item('C'))['candidates'], [])
+        self.source.write_text('x = 2\n')
+        self.assertEqual(query(item('A'))['candidates'], [])
+        self.source.write_text('x = 1\n')
+        Path(origin['path'], 'state.json').rename(Path(origin['path'], 'missing.json'))
+        self.assertEqual(query(item('A'))['candidates'], [])
+        self.assertEqual(self.task('resume', target['task'])['progress'], 'A 回顾；下一 E')
+        undone = self.task('undo', target['task'], step['revision'], '--confirm')
+        self.assertEqual(undone['progress'], baseline['progress'])
+        self.assertNotIn('AE', undone.get('segments', {}))
+        self.assertNotIn('reading', undone)
+
     def test_interrupted_step_replays_and_undoes_only_reading(self):
         with tempfile.TemporaryDirectory(dir='/tmp') as parent:
             task = self.task('pin', 'study', 'HEAD', parent, '--confirm', '--personal')

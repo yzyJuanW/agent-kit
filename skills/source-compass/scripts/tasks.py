@@ -228,7 +228,7 @@ def run(args):
     path = task_path(root, args.task)
     if not path.is_dir():
         raise ValueError('task does not exist: ' + args.task)
-    if args.command in ('check', 'resume', 'replay'):
+    if args.command in ('check', 'resume', 'replay', 'reuse'):
         return operate(root, repo, path, args)
 
     # Local POSIX directory lock; re-read identity and revision inside it.
@@ -303,7 +303,7 @@ def migrate(root, repo, path, record, saved, revision):
 
 # Only these fields belong to reading. In particular, an undo must not restore
 # checkout bindings, captured personal layers, notes, diagrams or task identity.
-READING_FIELDS = ('progress', 'files', 'segments', 'reading', 'learning')
+READING_FIELDS = ('progress', 'files', 'segments', 'reading', 'learning', 'steps')
 LEARNING_STATES = ('unspoken', 'explained', 'understood', 'skipped', 'review')
 
 
@@ -323,18 +323,104 @@ def reading_updates(args):
     return updates
 
 
+def reuse(root, target, args):
+    """Read-only mechanical candidates, never a semantic equivalence verdict.
+
+    Ownership comes from the publishing step, not the latest step or a copied
+    reference. Every candidate must still be reviewed at its actual source.
+    """
+    target_record, _ = read_task(root, target)
+    target_source = source_root(root, target_record)
+    request = args.request
+    if not isinstance(request, dict):
+        raise ValueError('reuse request must be a JSON object')
+    for field in ('path', 'symbol', 'scope', 'kind', 'depth', 'view'):
+        if not isinstance(request.get(field), str) or not request[field].strip():
+            raise ValueError('incomplete reuse request: ' + field)
+    if request['depth'] not in ('概览', '实现', '细读'):
+        raise ValueError('unknown requested depth')
+    # Target marks are local: match its own segment identities by requested
+    # range, never reuse a source segment ID as a target learning key.
+    target_learning = target_record.get('learning', {})
+    target_review = target_learning.get(request['scope']) == 'review' or any(
+        target_learning.get(key) == 'review'
+        and all(item[field] == request[field] for field in ('path', 'symbol', 'scope', 'kind'))
+        for key, item in target_record.get('segments', {}).items())
+    result = {'candidates': [], 'unavailable': [], 'policy': args.policy}
+    if args.policy == 'reread':
+        return result
+    paths = ([task_path(root, name) for name in args.source] if args.source
+             else sorted((root / '.source-compass').iterdir()))
+    for path in paths:
+        if path == target:
+            continue
+        if path.is_symlink():
+            result['unavailable'].append({'task': path.name, 'reason': 'redirected task'})
+            continue
+        if not path.is_dir():
+            continue
+        try:
+            record, _ = read_task(root, path)
+            if not record.get('task_id') or 'progress' not in record:
+                result['unavailable'].append({'task': path.name, 'reason': 'no published identity'})
+                continue
+            source = source_root(root, record)
+            evidence = record.get('segments', {})
+            locations = segments.locate(source, evidence, args.candidate)
+            target_locations = segments.locate(target_source, evidence, args.candidate)
+            for step_id, step in record.get('steps', {}).items():
+                for key in step['segments']:
+                    item = evidence.get(key)
+                    if not item or any(item[field] != request[field]
+                                       for field in ('path', 'symbol', 'scope', 'kind')):
+                        continue
+                    location = locations[key]
+                    if location['status'] != 'unchanged' or location.get('affected_by'):
+                        continue
+                    learning = record.get('learning', {}).get(key,
+                               record.get('learning', {}).get(item['scope'], 'explained'))
+                    depths = ('概览', '实现', '细读')
+                    gap = (item['view'] != request['view'] or item['depth'] not in depths
+                           or depths.index(item['depth']) < depths.index(request['depth']))
+                    if step['delivery'] == 'interrupted':
+                        action = 'replay'
+                    elif target_review:
+                        action = 'review'
+                    elif learning in ('unspoken', 'skipped'):
+                        action = 'explain'
+                    elif (learning == 'review' or target_locations[key]['status'] != 'unchanged'
+                          or target_locations[key].get('affected_by')):
+                        action = 'review'
+                    elif gap:
+                        action = 'supplement'
+                    elif args.policy == 'new-only':
+                        action = 'omit'
+                    else:
+                        action = 'summarize' if learning == 'understood' else 'recap'
+                    result['candidates'].append({'task': path.name, 'task_id': record['task_id'],
+                        'step_id': step_id, 'segment_id': key, 'segment': item,
+                        'learning': learning, 'delivery': step['delivery'], 'action': action,
+                        'requires_review': True, 'source_root': str(source)})
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            result['unavailable'].append({'task': path.name, 'reason': str(error)})
+    return result
+
+
 def operate(root, repo, path, args):
     record, saved = read_task(root, path)
+    if args.command == 'reuse':
+        return reuse(root, path, args)
     if args.command == 'migrate':
         return migrate(root, repo, path, record, saved, args.revision)
     if args.command == 'replay':
-        step = record.get('last_step')
+        step = (record.get('steps', {}).get(args.step_id) if args.step_id
+                else record.get('last_step'))
         if not step:
             raise ValueError('no reliable saved step; cannot replay')
         # Reading a saved explanation proves neither delivery nor understanding.
         # Do not refresh evidence, update markers, or consume the undo prestate.
         return {'task_id': record['task_id'], 'revision': record['revision'],
-                'step_id': step['id'], 'content': step['content'], 'delivery': step['delivery']}
+                'step_id': args.step_id or step['id'], 'content': step['content'], 'delivery': step['delivery']}
     snapshot = path / 'snapshot.json'
     if args.command == 'snapshot':
         if not record or 'progress' in record:
@@ -355,6 +441,7 @@ def operate(root, repo, path, args):
                     raise ValueError('no reliable saved step; cannot ' + args.command)
                 if args.command == 'delivery':
                     step['delivery'] = args.state
+                    record.get('steps', {}).get(step['id'], {})['delivery'] = args.state
                 else:
                     # Restore only reading, never the whole record: capture or
                     # other independent work may have happened since this step.
@@ -414,8 +501,14 @@ def operate(root, repo, path, args):
             segments.add(source, record, args.segment)
         record.update(updates)
         if args.step is not None:
-            record['last_step'] = {'id': uuid4().hex, 'content': args.step,
+            step_id = uuid4().hex
+            record['last_step'] = {'id': step_id, 'content': args.step,
                                    'delivery': 'unknown', 'before': before}
+            # Keep only ownership/delivery in history, not recursive prestates.
+            # References in reading never enter this independently taught set.
+            record.setdefault('steps', {})[step_id] = {
+                'segments': [item['id'] for item in args.segment], 'delivery': 'unknown',
+                'content': args.step}
         record.setdefault('mode', 'workspace')
         record.update(evidence, progress=progress,
                       revision=record['task_id'] + ':' + uuid4().hex)
@@ -504,8 +597,15 @@ def main():
     save.add_argument('--reading', type=json.loads, help='complete navigation object, including references')
     save.add_argument('--learning', type=json.loads, help='complete target-to-learning-state map')
     save.add_argument('--step', help='saved explanation for this reading step (not a delivery receipt)')
+    reuse_command = commands.add_parser('reuse', help='read-only cross-task candidates; review semantics before reuse')
+    reuse_command.add_argument('task')
+    reuse_command.add_argument('--request', type=json.loads, required=True)
+    reuse_command.add_argument('--source', action='append', default=[], metavar='TASK')
+    reuse_command.add_argument('--candidate', action='append', default=[], metavar='PATH')
+    reuse_command.add_argument('--policy', choices=('smart', 'reread', 'new-only'), default='smart')
     replay = commands.add_parser('replay', help='read the last explanation without advancing')
     replay.add_argument('task')
+    replay.add_argument('--step-id', help='read a still-valid historical source step')
     mark = commands.add_parser('mark', help='mark learning without advancing')
     delivery = commands.add_parser('delivery', help='record user-reported delivery, never infer from save')
     undo = commands.add_parser('undo', help='undo the latest reading step, preserving independent work')
