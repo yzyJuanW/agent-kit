@@ -31,7 +31,7 @@ class TaskTests(unittest.TestCase):
 
     def task(self, *args, error=None, progress=None):
         result = subprocess.run(
-            [sys.executable, str(Path(__file__).with_name("tasks.py")), *args],
+            [sys.executable, '-B', str(Path(__file__).with_name("tasks.py")), *args],
             cwd=self.root, env=self.env, text=True, capture_output=True, input=progress)
         if error:
             self.assertNotEqual(result.returncode, 0)
@@ -39,6 +39,133 @@ class TaskTests(unittest.TestCase):
             return {}
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_rebuild_ignores_replacement_of_base_commit(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            base = self.git('rev-parse', 'HEAD')
+            self.source.write_text('fixed\n')
+            task = self.task('pin', 'study', 'HEAD', parent, '--confirm', '--personal',
+                             '--disk', 'caller.py')
+            # B changes an unselected file, so patch preimages alone cannot detect it.
+            (self.root / '.gitignore').write_text('other/\n')
+            self.git('add', '.gitignore')
+            self.git('commit', '-qm', 'replacement')
+            replacement = self.git('rev-parse', 'HEAD')
+            self.git('replace', base, replacement)
+            rebuilt = self.task('rebuild', task['task'], task['revision'], parent, '--confirm')
+            copy = Path(rebuilt['source_root'])
+            self.assertEqual(rebuilt['source_head'], base)
+            self.assertEqual((copy / '.gitignore').read_bytes(), b'build/\n')
+            self.assertEqual((copy / 'caller.py').read_bytes(), b'fixed\n')
+            self.assertEqual(self.git('rev-parse', 'refs/replace/' + base), replacement)
+            self.assertEqual(self.git('show', base + ':.gitignore'), 'other/')
+
+    def test_rebuild_failure_preserves_task_and_reports_conflict(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            self.source.write_text('fixed\n')
+            task = self.task('pin', 'study', 'HEAD', parent, '--confirm', '--personal',
+                             '--disk', 'caller.py')
+            name = task['task']
+            source = Path(task['source_root']) / 'caller.py'
+            source.write_text('personal\n')
+            self.task('capture', name, task['revision'], '--disk', 'caller.py', error='--confirm')
+            saved = self.task('capture', name, task['revision'], '--confirm', '--disk', 'caller.py')
+            before = self.task('resume', name)
+            folders = set(Path(parent).iterdir())
+            args = ('rebuild', name, saved['revision'], parent)
+            self.task(*args, error='--confirm')
+            self.task('rebuild', name, saved['revision'], str(source.parent), '--confirm',
+                      error='outside')
+            patch = Path(task['path']) / (saved['fixed_layer']['sha256'] + '.patch')
+            original = patch.read_bytes()
+            patch.unlink()
+            self.task(*args, '--confirm', error='missing or redirected patch')
+            patch.write_bytes(b'corrupt')
+            self.task(*args, '--confirm', error='checksum mismatch')
+            patch.write_bytes(original)
+            self.assertEqual(set(Path(parent).iterdir()), folders)
+            # Force a different checkout preimage without touching any task files.
+            (self.root / '.git/info/attributes').write_text('caller.py text eol=crlf\n')
+            self.task(*args, '--confirm', error='preimage mismatch: caller.py')
+            leftovers = set(Path(parent).iterdir()) - folders
+            self.assertEqual(len(leftovers), 1)
+            self.assertEqual((leftovers.pop() / 'caller.py').read_bytes(), b'x = 1\r\n')
+            self.assertEqual(self.task('resume', name), before)
+            self.assertEqual(source.read_text(), 'personal\n')
+            self.assertEqual(self.source.read_text(), 'fixed\n')
+
+    def test_disk_layer_permissions_and_fixed_drift(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            old = self.git('rev-parse', 'HEAD')
+            self.git('commit', '--allow-empty', '-qm', 'advance')
+            self.source.write_text('fixed')
+            (self.root / 'local').write_text('private')
+            (self.root / 'link').symlink_to(self.source)
+            self.task('pin', 'read', old, parent, '--confirm', '--disk', 'caller.py', error='current HEAD')
+            args = ('pin', 'read', 'HEAD', parent, '--confirm')
+            self.task(*args, '--disk', 'local', error='--untracked')
+            self.task(*args, '--untracked', 'caller.py', error='--disk')
+            self.task(*args, '--disk', 'caller.py', '--untracked', 'caller.py', error='exactly once')
+            self.task(*args, '--untracked', 'link', error='unsafe')
+            attrs = self.root / '.git/info/attributes'
+            attrs.write_text('caller.py text eol=crlf\n')
+            self.task(*args, '--disk', 'caller.py', error='conversion')
+            attrs.unlink()
+            self.assertFalse((self.root / '.source-compass').exists())
+            self.assertEqual(list(Path(parent).iterdir()), [])
+            task = self.task(*args, '--disk', 'caller.py')
+            name = task['task']
+            source = Path(task['source_root'])
+            self.assertFalse((source / 'local').exists())
+            self.assertEqual((source / 'caller.py').read_text(), 'fixed')
+            saved = self.task('save', name, task['revision'], 'caller.py', progress='N1')
+            self.task('capture', name, saved['revision'], '--confirm', '--disk', 'caller.py', error='personal')
+            (source / 'caller.py').write_text('drift')
+            self.task('resume', name, error='drift')
+            self.assertEqual(self.source.read_text(), 'fixed')
+
+    def test_two_layers_rebuild_exact_disk_and_executable_mode(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            head = self.git('rev-parse', 'HEAD')
+            self.source.write_text('staged\n')
+            self.git('add', 'caller.py')
+            self.source.write_bytes(b'fixed\x00disk')
+            self.source.chmod(0o755)
+            (self.root / 'extra').write_text('extra')
+            index = self.root / '.git/index'
+            before = index.read_bytes()
+            task = self.task('pin', 'learn', 'HEAD', parent, '--personal', '--confirm',
+                             '--disk', 'caller.py', '--untracked', 'extra')
+            source = Path(task['source_root'])
+            self.assertEqual((source / 'caller.py').read_bytes(), b'fixed\x00disk')
+            self.assertTrue((source / 'caller.py').stat().st_mode & 0o100)
+            (source / 'caller.py').write_bytes(b'personal\x00notes')
+            (source / 'caller.py').chmod(0o644)
+            (source / 'extra').unlink()
+            (source / 'notes').write_text('notes')
+            name = task['task']
+            saved = self.task('save', name, task['revision'], 'caller.py', progress='N1')
+            self.assertEqual(saved['mode'], 'personal')
+            self.assertNotIn('personal_layer', saved)
+            layer = self.task('capture', name, saved['revision'], '--confirm', '--disk', 'caller.py',
+                              '--disk', 'extra', '--untracked', 'notes')
+            (source / 'caller.py').write_text('later changes')
+            rebuilt = self.task('rebuild', name, layer['revision'], parent, '--confirm')
+            copy = Path(rebuilt['source_root'])
+            self.assertNotEqual(copy, source)
+            self.assertEqual(rebuilt['source_head'], head)
+            self.assertEqual((copy / 'caller.py').read_bytes(), b'personal\x00notes')
+            self.assertFalse((copy / 'caller.py').stat().st_mode & 0o100)
+            self.assertFalse((copy / 'extra').exists())
+            self.assertEqual((copy / 'notes').read_text(), 'notes')
+            restored = self.task('resume', name)
+            self.assertEqual(restored['revision'], layer['revision'])
+            self.assertEqual(restored['source_root'], str(source))
+            self.assertEqual(restored['changed'], ['caller.py'])
+            self.assertEqual(self.git('branch', '--show-current'), 'main')
+            self.assertEqual(self.git('rev-parse', 'HEAD'), head)
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(self.source.read_bytes(), b'fixed\x00disk')
 
     def test_pin_rejects_ambiguous_branch_and_tag(self):
         self.git('tag', 'main')
@@ -163,7 +290,7 @@ class TaskTests(unittest.TestCase):
         payload = b'N2\n' + b'x' * (2 ** 20)
 
         def start(revision):
-            return subprocess.Popen([sys.executable, script, 'save', name, revision, 'caller.py'],
+            return subprocess.Popen([sys.executable, '-B', script, 'save', name, revision, 'caller.py'],
                                     cwd=self.root, env=self.env, stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
