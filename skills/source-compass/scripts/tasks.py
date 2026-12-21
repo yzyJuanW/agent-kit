@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -227,7 +228,7 @@ def run(args):
     path = task_path(root, args.task)
     if not path.is_dir():
         raise ValueError('task does not exist: ' + args.task)
-    if args.command in ('check', 'resume'):
+    if args.command in ('check', 'resume', 'replay'):
         return operate(root, repo, path, args)
 
     # Local POSIX directory lock; re-read identity and revision inside it.
@@ -300,19 +301,75 @@ def migrate(root, repo, path, record, saved, revision):
     return result
 
 
+# Only these fields belong to reading. In particular, an undo must not restore
+# checkout bindings, captured personal layers, notes, diagrams or task identity.
+READING_FIELDS = ('progress', 'files', 'segments', 'reading', 'learning')
+LEARNING_STATES = ('unspoken', 'explained', 'understood', 'skipped', 'review')
+
+
+def reading_updates(args):
+    """Validate explicit navigation and learning data before publishing a step."""
+    updates = {}
+    if args.reading is not None:
+        if not isinstance(args.reading, dict):
+            raise ValueError('reading must be a JSON object')
+        updates['reading'] = args.reading
+    if args.learning is not None:
+        if (not isinstance(args.learning, dict)
+                or any(not key.strip() or value not in LEARNING_STATES
+                       for key, value in args.learning.items())):
+            raise ValueError('invalid learning state')
+        updates['learning'] = args.learning
+    return updates
+
+
 def operate(root, repo, path, args):
     record, saved = read_task(root, path)
     if args.command == 'migrate':
         return migrate(root, repo, path, record, saved, args.revision)
+    if args.command == 'replay':
+        step = record.get('last_step')
+        if not step:
+            raise ValueError('no reliable saved step; cannot replay')
+        # Reading a saved explanation proves neither delivery nor understanding.
+        # Do not refresh evidence, update markers, or consume the undo prestate.
+        return {'task_id': record['task_id'], 'revision': record['revision'],
+                'step_id': step['id'], 'content': step['content'], 'delivery': step['delivery']}
     snapshot = path / 'snapshot.json'
     if args.command == 'snapshot':
         if not record or 'progress' in record:
             raise ValueError('use migrate or save')
         return save_snapshot(root, repo, snapshot, saved, args, source_root(root, record))
-    if args.command in ('save', 'capture', 'rebuild', 'refresh'):
+    if args.command in ('save', 'capture', 'rebuild', 'refresh', 'mark', 'delivery', 'undo'):
         if (not record.get('task_id') or args.revision != record['revision']
                 or not args.revision.startswith(record['task_id'] + ':')):
             raise ValueError('stale task or revision')
+        if args.command in ('mark', 'delivery', 'undo'):
+            if args.command == 'mark':
+                if not args.target.strip():
+                    raise ValueError('empty learning target')
+                record.setdefault('learning', {})[args.target] = args.state
+            else:
+                step = record.get('last_step')
+                if not step:
+                    raise ValueError('no reliable saved step; cannot ' + args.command)
+                if args.command == 'delivery':
+                    step['delivery'] = args.state
+                else:
+                    # Restore only reading, never the whole record: capture or
+                    # other independent work may have happened since this step.
+                    before = step.get('before')
+                    if not isinstance(before, dict):
+                        raise ValueError('no reliable reading prestate; cannot undo')
+                    for key in READING_FIELDS:
+                        record.pop(key, None)
+                        if key in before:
+                            record[key] = before[key]
+                    del record['last_step']
+            ensure_local_storage(root)
+            record['revision'] = record['task_id'] + ':' + uuid4().hex
+            publish(path / 'state.json', record)
+            return record
         if args.command == 'refresh':
             source = source_root(root, record)
             compare(source, repo, record, saved, 'check')
@@ -337,6 +394,10 @@ def operate(root, repo, path, args):
             record.update(personal_layer=personal[0], revision=record['task_id'] + ':' + uuid4().hex)
             publish(path / 'state.json', record)
             return record
+        updates = reading_updates(args)
+        if args.step is not None and not args.step.strip():
+            raise ValueError('empty step explanation')
+        before = {key: deepcopy(record[key]) for key in READING_FIELDS if key in record}
         progress = sys.stdin.read()
         if not progress.strip():
             raise ValueError('empty progress')
@@ -351,6 +412,10 @@ def operate(root, repo, path, args):
         evidence = save_snapshot(root, repo, snapshot, previous, args, source)
         if args.segment:
             segments.add(source, record, args.segment)
+        record.update(updates)
+        if args.step is not None:
+            record['last_step'] = {'id': uuid4().hex, 'content': args.step,
+                                   'delivery': 'unknown', 'before': before}
         record.setdefault('mode', 'workspace')
         record.update(evidence, progress=progress,
                       revision=record['task_id'] + ':' + uuid4().hex)
@@ -376,9 +441,11 @@ def compare(root, repo, record, saved, command):
                       task_id=record.get('task_id'), revision=record.get('revision'),
                       progress=record.get('progress'), mode=record.get('mode', 'workspace'),
                       source_root=str(root), source_head=record.get('source_head', repo['head']))
-        for key in ('fixed_layer', 'personal_layer'):
+        for key in ('fixed_layer', 'personal_layer', 'reading', 'learning'):
             if key in record:
                 result[key] = record[key]
+        if 'last_step' in record:
+            result['last_step'] = {key: record['last_step'][key] for key in ('id', 'delivery')}
     if not saved:
         return result
     for relative, old in saved["files"].items():
@@ -434,6 +501,21 @@ def main():
     save.add_argument('files', nargs='*')
     save.add_argument('--remove', action='append', default=[])
     save.add_argument('--segment', type=json.loads, action='append', default=[])
+    save.add_argument('--reading', type=json.loads, help='complete navigation object, including references')
+    save.add_argument('--learning', type=json.loads, help='complete target-to-learning-state map')
+    save.add_argument('--step', help='saved explanation for this reading step (not a delivery receipt)')
+    replay = commands.add_parser('replay', help='read the last explanation without advancing')
+    replay.add_argument('task')
+    mark = commands.add_parser('mark', help='mark learning without advancing')
+    delivery = commands.add_parser('delivery', help='record user-reported delivery, never infer from save')
+    undo = commands.add_parser('undo', help='undo the latest reading step, preserving independent work')
+    for command in (mark, delivery, undo):
+        command.add_argument('task')
+        command.add_argument('revision')
+    mark.add_argument('target')
+    mark.add_argument('state', choices=LEARNING_STATES)
+    delivery.add_argument('state', choices=('unknown', 'interrupted', 'received'))
+    undo.add_argument('--confirm', action='store_true', required=True)
     # Pin object identity across every Git child, including layers.py and the
     # checkout subprocesses spawned by worktree add. Leave user refs intact.
     os.environ['GIT_NO_REPLACE_OBJECTS'] = '1'

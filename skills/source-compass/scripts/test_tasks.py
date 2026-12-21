@@ -40,6 +40,88 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_interrupted_step_replays_and_undoes_only_reading(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as parent:
+            task = self.task('pin', 'study', 'HEAD', parent, '--confirm', '--personal')
+            name = task['task']
+            original = {'position': 'N1', 'next': 'N2', 'stack': [],
+                        'depth': {'default': '实现'}, 'view': '运行过程',
+                        'references': [{'task_id': 'source', 'step_id': 'A'}]}
+            baseline = self.task('save', name, task['revision'], 'caller.py',
+                                 '--reading', json.dumps(original),
+                                 '--learning', '{"N1":"understood","N2":"unspoken"}',
+                                 progress='主线 N1；下一 N2')
+            branch = {'position': 'S1', 'next': 'S2', 'stack': [{'return': 'N2:后半'}],
+                      'depth': {'default': '实现', 'temporary': '细读', 'until': 'S1结束'},
+                      'view': '数据流', 'references': [{'task_id': 'source', 'step_id': 'B'}]}
+            item = {'id': 'S1', 'kind': 'body', 'symbol': 'x', 'scope': 'S1',
+                    'summary': 'x = 1', 'path': 'caller.py', 'start': 1, 'end': 1,
+                    'depth': '细读', 'view': '数据流'}
+            content = '回顾 N1，补讲支线 S1：x 初始化为 1。\n当前 S1；下一 S2。'
+            step = self.task('save', name, baseline['revision'], '--reading', json.dumps(branch),
+                             '--learning', '{"N1":"understood","S1":"explained"}',
+                             '--segment', json.dumps(item), '--step', content,
+                             progress='支线 S1；下一 S2；返回 N2:后半')
+            # A successful save is not a delivery receipt; the user reports interruption later.
+            self.assertEqual(self.task('replay', name)['delivery'], 'unknown')
+            self.task('delivery', name, baseline['revision'], 'interrupted', error='stale')
+            interrupted = self.task('delivery', name, step['revision'], 'interrupted')
+            checkpoint = self.task('resume', name)
+            for _ in range(2):
+                replay = self.task('replay', name)
+                self.assertEqual(replay['content'], content)
+                self.assertEqual(replay['delivery'], 'interrupted')
+                self.assertEqual(self.task('resume', name), checkpoint)
+            # Short confirmation and review markers never move the branch or add coverage.
+            marked = interrupted
+            for target, state in [('S1', 'understood'), ('N3', 'skipped'), ('N4', 'review')]:
+                marked = self.task('mark', name, marked['revision'], target, state)
+                self.assertEqual(marked['reading'], branch)
+                self.assertEqual(marked['segments'], step['segments'])
+            source = Path(task['source_root']) / 'caller.py'
+            source.write_text('x = 2\n')
+            captured = self.task('capture', name, marked['revision'], '--confirm', '--disk', 'caller.py')
+            notes = Path(task['path']) / 'notes.md'
+            notes.write_text('我的原始笔记\n')
+            diagram = Path(task['path']) / 'diagrams' / 'old.html'
+            diagram.parent.mkdir()
+            diagram.write_text('<html>historical</html>')
+            other = self.task('new', 'other')
+            other_saved = self.task('save', other['task'], other['revision'], progress='其他任务 N9')
+            self.task('undo', name, marked['revision'], '--confirm', error='stale')
+            self.task('undo', name, captured['revision'], error='--confirm')
+            undone = self.task('undo', name, captured['revision'], '--confirm')
+            for field in ('reading', 'learning', 'progress', 'files'):
+                self.assertEqual(undone[field], baseline[field])
+            self.assertNotIn('S1', undone.get('segments', {}))
+            self.assertEqual(undone['personal_layer'], captured['personal_layer'])
+            self.assertEqual(source.read_text(), 'x = 2\n')
+            self.assertEqual(notes.read_text(), '我的原始笔记\n')
+            self.assertEqual(diagram.read_text(), '<html>historical</html>')
+            self.assertEqual(self.task('resume', other['task'])['revision'], other_saved['revision'])
+            self.task('replay', name, error='no reliable')
+            self.task('undo', name, undone['revision'], '--confirm', error='no reliable')
+
+    def test_step_failure_and_old_state_never_invent_prestate(self):
+        task = self.task('new', 'old')
+        saved = self.task('save', task['task'], task['revision'], progress='旧任务 N1')
+        before = self.task('resume', task['task'])
+        self.task('undo', task['task'], saved['revision'], '--confirm', error='no reliable')
+        self.task('replay', task['task'], error='no reliable')
+        self.task('save', task['task'], saved['revision'], '--step', '不能发布的讲解',
+                  '--segment', '{"id":"bad"}', progress='不得暴露的新位置', error='KeyError')
+        self.assertEqual(self.task('resume', task['task']), before)
+        current = self.task('save', task['task'], saved['revision'], '--step', '有效的最近一轮',
+                            progress='当前 N2')
+        replay = self.task('replay', task['task'])
+        before = self.task('resume', task['task'])
+        self.task('save', task['task'], current['revision'], '--step', '不能替换最近一轮',
+                  '--segment', '{"id":"bad"}', progress='不得暴露 N3', error='KeyError')
+        self.assertEqual(self.task('resume', task['task']), before)
+        self.assertEqual(self.task('replay', task['task']), replay)
+        undone = self.task('undo', task['task'], current['revision'], '--confirm')
+        self.assertEqual(undone['progress'], '旧任务 N1')
+
     def test_dependency_move_needs_each_callers_review(self):
         task = self.task('new', 'links')
         name = task['task']
