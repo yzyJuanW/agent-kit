@@ -126,6 +126,13 @@ console.log(sm.getSessionFile());
                 click_header()
                 wait_for(lambda text: "▸ 过程 #1" in text and "OUTPUT_A_TOKEN" not in text, "fullscreen: same header collapses again")
                 assert not (agent / "process-fold.json").exists(), "mouse clicks must not create preferences"
+            preference_path = agent / "process-fold.json"
+            saved = preference_path.read_bytes() if preference_path.exists() else None
+            tmux("send-keys", "-t", "demo:0.0", "M-o")
+            wait_for(lambda text: "OUTPUT_A_TOKEN" in text and "OUTPUT_B_TOKEN" in text, f"{mode}: Alt+O expands latest group")
+            tmux("send-keys", "-t", "demo:0.0", "M-o")
+            wait_for(lambda text: "▸ 过程 #1" in text and "OUTPUT_A_TOKEN" not in text, f"{mode}: Alt+O collapses latest group")
+            assert (preference_path.read_bytes() if preference_path.exists() else None) == saved
             command("/process")
             wait_for(lambda text: "过程显示设置（全局自动保存）" in text and "折叠过程" in text, f"{mode}: settings menu")
             tmux("send-keys", "-t", "demo:0.0", "Enter", "Down", "Enter")

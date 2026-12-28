@@ -64,7 +64,7 @@ assert.equal(groupLines(log.groups[0], "answers", 3, false, 160).length, 1, "err
 assert.deepEqual(groupLines(log.groups[1], "answers", 3, false, 160), []);
 assert.match(groupLines(log.groups[0], "full", 3, false, 160).join("\n"), /line 1\nline 2/);
 
-const events = {}, commands = {};
+const events = {}, commands = {}, shortcuts = {};
 let resolver, transformer, widget, redraws = 0, label;
 let branch = [
 	{ type: "message", message: assistant(thought("先查看实现"), call("a"), call("b")) },
@@ -82,6 +82,7 @@ const ctx = {
 extension({
 	on(name, handler) { events[name] = handler; },
 	registerCommand(name, def) { commands[name] = def.handler; },
+	registerShortcut(key, def) { shortcuts[key] = def.handler; },
 	registerToolRenderer(value) { resolver = value; },
 	registerMarkdownTransformer(value, options) { transformer = value; assert.deepEqual(options.messageTypes, ["assistant-thinking"]); },
 });
@@ -108,6 +109,11 @@ assert.equal(clickHeader(rows[0])?.handled, true);
 assert.match(rows[0].render(160).join("\n"), /▸ 过程/);
 assert.doesNotMatch(rows[0].render(160).join("\n"), /unique-output-b/);
 assert.ok(!existsSync(preferences), "mouse expansion must not write preferences");
+await shortcuts["alt+o"](ctx);
+assert.match(rows[0].render(160).join("\n"), /unique-output-b/);
+await shortcuts["alt+o"](ctx);
+assert.doesNotMatch(rows[0].render(160).join("\n"), /unique-output-b/);
+assert.ok(!existsSync(preferences), "shortcut expansion must not create preferences");
 rows[0].updateResult({ content: [{ type: "text", text: "unique-output-a" }], isError: false });
 rows[1].updateResult({ content: [{ type: "text", text: "unique-output-b" }], isError: false });
 assert.ok(rows[0].render(160).join("\n").includes("2 次工具调用"));
@@ -116,6 +122,8 @@ assert.deepEqual(rows[1].render(160), [], "hidden tools must contribute zero lin
 await commands.process("answers", ctx);
 assert.deepEqual(JSON.parse(readFileSync(preferences, "utf8")), { mode: "answers", lines: 3 });
 assert.deepEqual(rows[0].render(160), []);
+await shortcuts["alt+o"](ctx);
+assert.deepEqual(rows[0].render(160), [], "shortcut must not reveal groups in answers mode");
 await commands.process("fold", ctx);
 await commands.process("lines 1", ctx);
 assert.equal(rows[0].render(160).length, 2);
@@ -197,6 +205,10 @@ assert.equal(pureWidget.handleMouse({ type: "click", button: "left", x: 0, y: 0,
 pureWidget = widget(ui, realTheme);
 assert.match(pureWidget.render(160).join("\n"), /▾ 过程/);
 assert.match(pureWidget.render(160).join("\n"), /\u001b\[1m/);
+await shortcuts["alt+o"](ctx);
+assert.match(widget(ui, realTheme).render(160).join("\n"), /▸ 过程/, "shortcut must also collapse tool-less thinking");
+await shortcuts["alt+o"](ctx);
+assert.match(widget(ui, realTheme).render(160).join("\n"), /▾ 过程/);
 events.message_start({ message: assistant() }, ctx);
 events.message_update({ message: assistant(thought("流式思考"), call("live")) }, ctx);
 const liveDef = resolver("custom-tool", () => undefined);
@@ -206,7 +218,32 @@ assert.match(live.render(160).join("\n"), /partial/);
 events.tool_execution_end({ toolCallId: "live", result: { content: [{ type: "text", text: "broken" }] }, isError: true }, ctx);
 await commands.process("answers", ctx);
 assert.match(live.render(160).join("\n"), /1 个失败/);
+const savedBeforeShortcut = readFileSync(preferences, "utf8");
+await shortcuts["alt+o"](ctx);
+assert.equal(readFileSync(preferences, "utf8"), savedBeforeShortcut);
+await commands.process("fold", ctx);
+// Two groups distinguish latest-only toggling from a global expansion switch.
+branch = [
+	{ type: "message", message: assistant(call("a")) },
+	{ type: "message", message: result("a", "older-output") },
+	{ type: "message", message: assistant({ type: "text", text: "分隔正文" }, call("live")) },
+];
+events.session_tree({}, ctx);
+const olderLines = rows[0].render(160);
+const shortcutPreferences = readFileSync(preferences, "utf8");
+await shortcuts["alt+o"](ctx);
+assert.match(live.render(160).join("\n"), /▾ 过程 #2/, "shortcut must expand the latest running group");
+assert.deepEqual(rows[0].render(160), olderLines, "older groups must remain unchanged");
+await shortcuts["alt+o"](ctx);
+assert.match(live.render(160).join("\n"), /▸ 过程 #2/);
+assert.equal(readFileSync(preferences, "utf8"), shortcutPreferences);
+branch = [];
+events.session_tree({}, ctx);
+await shortcuts["alt+o"](ctx);
+assert.deepEqual(notices.pop(), { message: "未找到过程组", level: "warning" });
+await commands.process("answers", ctx);
 events.session_shutdown({}, ctx);
+await shortcuts["alt+o"](ctx);
 assert.equal(label, undefined);
 assert.equal(widget, undefined);
 assert.equal(transformer("unchanged"), "unchanged");
@@ -218,7 +255,7 @@ const startFresh = () => {
 	extension({
 		on(name, handler) { freshEvents[name] = handler; },
 		registerCommand(name, def) { freshCommands[name] = def.handler; },
-		registerToolRenderer() {}, registerMarkdownTransformer() {},
+		registerShortcut() {}, registerToolRenderer() {}, registerMarkdownTransformer() {},
 	});
 	freshEvents.session_start({}, ctx);
 	return freshCommands.process;
@@ -263,4 +300,4 @@ await fresh("lines 6", ctx);
 assert.deepEqual(JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR, "process-fold.json"), "utf8")), { mode: "fold", lines: 6 });
 assert.deepEqual(JSON.parse(readFileSync(preferences, "utf8")), { mode: "fold", lines: 3 });
 process.env.PI_CODING_AGENT_DIR = agentDir;
-console.log("process-fold: projection, renderers, menu, live updates, persistence across instances, profile isolation, invalid data and failed-save checks passed");
+console.log("process-fold: projection, renderers, menu, Alt+O shortcut, live updates, persistence across instances, profile isolation, invalid data and failed-save checks passed");

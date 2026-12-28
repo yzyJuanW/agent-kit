@@ -1,4 +1,4 @@
-// @version 0.1.1
+// @version 0.2.0
 /**
  * Experimental display-only process folding. Load with `pi -e ./pi/extensions/process-fold.ts`.
  * Uses public renderer hooks only: no tool overrides or transcript edits.
@@ -237,6 +237,16 @@ export default function (pi: ExtensionAPI) {
 			},
 			renderResult() { return empty; },
 		};
+	});
+	pi.registerShortcut("alt+o", {
+		description: "展开／折叠最新过程组",
+		handler: async (ctx) => {
+			if (!active || ctx.mode !== "tui" || mode === "answers") return;
+			const group = log.groups.at(-1);
+			if (!group) { ctx.ui.notify("未找到过程组", "warning"); return; }
+			// Like a header click, this is temporary and never changes saved preferences.
+			toggleGroup(group);
+		},
 	});
 	pi.registerCommand("process", {
 		description: "打开过程显示设置；也可用 fold | answers | full | lines N | toggle [组号]",
