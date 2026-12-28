@@ -129,12 +129,12 @@ console.log(sm.getSessionFile());
             preference_path = agent / "process-fold.json"
             saved = preference_path.read_bytes() if preference_path.exists() else None
             tmux("send-keys", "-t", "demo:0.0", "M-o")
-            wait_for(lambda text: "OUTPUT_A_TOKEN" in text and "OUTPUT_B_TOKEN" in text, f"{mode}: Alt+O expands latest group")
-            tmux("send-keys", "-t", "demo:0.0", "M-o")
-            wait_for(lambda text: "▸ 过程 #1" in text and "OUTPUT_A_TOKEN" not in text, f"{mode}: Alt+O collapses latest group")
+            wait_for(lambda text: "过程显示设置（全局自动保存）" in text and "折叠过程" in text, f"{mode}: Alt+O opens settings")
+            tmux("send-keys", "-t", "demo:0.0", "Escape")
+            wait_for(lambda text: "过程显示设置" not in text and "▸ 过程 #1" in text and "OUTPUT_A_TOKEN" not in text, f"{mode}: Escape preserves display")
             assert (preference_path.read_bytes() if preference_path.exists() else None) == saved
-            command("/process")
-            wait_for(lambda text: "过程显示设置（全局自动保存）" in text and "折叠过程" in text, f"{mode}: settings menu")
+            tmux("send-keys", "-t", "demo:0.0", "M-o")
+            wait_for(lambda text: "过程显示设置（全局自动保存）" in text and "折叠过程" in text, f"{mode}: reopen settings")
             tmux("send-keys", "-t", "demo:0.0", "Enter", "Down", "Enter")
             wait_for(lambda text: "仅看回答" in text and re.search(r"折叠行数\s+5", text), f"{mode}: menu mode and line changes")
             tmux("send-keys", "-t", "demo:0.0", "Escape")

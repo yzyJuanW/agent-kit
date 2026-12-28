@@ -1,4 +1,4 @@
-// @version 0.2.0
+// @version 1.0.0
 /**
  * Experimental display-only process folding. Load with `pi -e ./pi/extensions/process-fold.ts`.
  * Uses public renderer hooks only: no tool overrides or transcript edits.
@@ -238,47 +238,43 @@ export default function (pi: ExtensionAPI) {
 			renderResult() { return empty; },
 		};
 	});
+	// Both entry points open the same settings UI; opening alone changes nothing.
+	const openSettings = async (ctx: ExtensionContext) => {
+		if (ctx.mode !== "tui") return;
+		await ctx.ui.custom<void>((tui, theme, _keybindings, done) => {
+			const modes: Record<Mode, string> = { fold: "折叠过程", answers: "仅看回答", full: "完整过程" };
+			// Reuse Pi's settings list: changes apply immediately; Escape only closes it.
+			// Keep arbitrary values set via /process lines N among the menu's presets.
+			const list = new SettingsList([
+				{ id: "mode", label: "显示模式", description: "仅看回答仍保留工具失败提示；不会隐藏普通正文中的过程旁白。", currentValue: modes[mode], values: Object.values(modes) },
+				{ id: "lines", label: "折叠行数", description: "包含标题，仅折叠模式生效；任意正整数可用 /process lines N 设置。", currentValue: String(limit), values: [...new Set([1, 2, 3, 5, 8, 10, limit])].sort((a, b) => a - b).map(String) },
+			], 5, getSettingsListTheme(), (id, value) => {
+				if (id === "mode") setMode((Object.keys(modes) as Mode[]).find((key) => modes[key] === value)!);
+				else if (id === "lines") limit = Number(value);
+				savePreferences(ctx);
+				refresh();
+			}, () => done());
+			const container = new Container();
+			container.addChild(new Text(theme.fg("accent", theme.bold("过程显示设置（全局自动保存）")), 0, 0));
+			container.addChild(list);
+			return {
+				capturesViewportInput: list.capturesViewportInput,
+				render: (width) => container.render(width),
+				invalidate: () => container.invalidate(),
+				handleMouse: (event) => container.handleMouse(event),
+				handleInput(data) { list.handleInput(data); tui.requestRender(); },
+			};
+		});
+	};
 	pi.registerShortcut("alt+o", {
-		description: "展开／折叠最新过程组",
-		handler: async (ctx) => {
-			if (!active || ctx.mode !== "tui" || mode === "answers") return;
-			const group = log.groups.at(-1);
-			if (!group) { ctx.ui.notify("未找到过程组", "warning"); return; }
-			// Like a header click, this is temporary and never changes saved preferences.
-			toggleGroup(group);
-		},
+		description: "打开过程显示设置",
+		handler: openSettings,
 	});
 	pi.registerCommand("process", {
 		description: "打开过程显示设置；也可用 fold | answers | full | lines N | toggle [组号]",
 		handler: async (args, ctx) => {
 			if (ctx.mode !== "tui") return;
-			if (!args.trim()) {
-				await ctx.ui.custom<void>((tui, theme, _keybindings, done) => {
-					const modes: Record<Mode, string> = { fold: "折叠过程", answers: "仅看回答", full: "完整过程" };
-					// Reuse Pi's settings list: changes apply immediately; Escape only closes it.
-					// Keep arbitrary values set via /process lines N among the menu's presets.
-					const list = new SettingsList([
-						{ id: "mode", label: "显示模式", description: "仅看回答仍保留工具失败提示；不会隐藏普通正文中的过程旁白。", currentValue: modes[mode], values: Object.values(modes) },
-						{ id: "lines", label: "折叠行数", description: "包含标题，仅折叠模式生效；任意正整数可用 /process lines N 设置。", currentValue: String(limit), values: [...new Set([1, 2, 3, 5, 8, 10, limit])].sort((a, b) => a - b).map(String) },
-					], 5, getSettingsListTheme(), (id, value) => {
-						if (id === "mode") setMode((Object.keys(modes) as Mode[]).find((key) => modes[key] === value)!);
-						else if (id === "lines") limit = Number(value);
-						savePreferences(ctx);
-						refresh();
-					}, () => done());
-					const container = new Container();
-					container.addChild(new Text(theme.fg("accent", theme.bold("过程显示设置（全局自动保存）")), 0, 0));
-					container.addChild(list);
-					return {
-						capturesViewportInput: list.capturesViewportInput,
-						render: (width) => container.render(width),
-						invalidate: () => container.invalidate(),
-						handleMouse: (event) => container.handleMouse(event),
-						handleInput(data) { list.handleInput(data); tui.requestRender(); },
-					};
-				});
-				return;
-			}
+			if (!args.trim()) return openSettings(ctx);
 			const [action, value] = args.trim().split(/\s+/);
 			if (action === "fold" || action === "answers" || action === "full") setMode(action);
 			else if (action === "lines" && /^\d+$/.test(value ?? "") && Number(value) >= 1 && Number.isSafeInteger(Number(value))) limit = Number(value);

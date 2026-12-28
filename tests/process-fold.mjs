@@ -109,11 +109,7 @@ assert.equal(clickHeader(rows[0])?.handled, true);
 assert.match(rows[0].render(160).join("\n"), /▸ 过程/);
 assert.doesNotMatch(rows[0].render(160).join("\n"), /unique-output-b/);
 assert.ok(!existsSync(preferences), "mouse expansion must not write preferences");
-await shortcuts["alt+o"](ctx);
-assert.match(rows[0].render(160).join("\n"), /unique-output-b/);
-await shortcuts["alt+o"](ctx);
-assert.doesNotMatch(rows[0].render(160).join("\n"), /unique-output-b/);
-assert.ok(!existsSync(preferences), "shortcut expansion must not create preferences");
+assert.deepEqual(Object.keys(shortcuts), ["alt+o"], "only the settings shortcut should be registered");
 rows[0].updateResult({ content: [{ type: "text", text: "unique-output-a" }], isError: false });
 rows[1].updateResult({ content: [{ type: "text", text: "unique-output-b" }], isError: false });
 assert.ok(rows[0].render(160).join("\n").includes("2 次工具调用"));
@@ -122,8 +118,7 @@ assert.deepEqual(rows[1].render(160), [], "hidden tools must contribute zero lin
 await commands.process("answers", ctx);
 assert.deepEqual(JSON.parse(readFileSync(preferences, "utf8")), { mode: "answers", lines: 3 });
 assert.deepEqual(rows[0].render(160), []);
-await shortcuts["alt+o"](ctx);
-assert.deepEqual(rows[0].render(160), [], "shortcut must not reveal groups in answers mode");
+
 await commands.process("fold", ctx);
 await commands.process("lines 1", ctx);
 assert.equal(rows[0].render(160).length, 2);
@@ -152,9 +147,10 @@ assert.match(rows[0].render(160).join("\n"), /unique-output-a/, "body clicks mus
 assert.equal(JSON.stringify(branch), original, "display commands must not mutate messages or tool results");
 assert.ok(redraws > 0);
 
-// The no-argument command uses the real native SettingsList and applies edits immediately.
-let menuKeys = [], menuCheck;
+// Command and shortcut share the real SettingsList, including immediate saved edits.
+let menuKeys = [], menuCheck, menuOpens = 0;
 ctx.ui.custom = async (factory) => {
+	menuOpens++;
 	let closed = false;
 	const menu = factory(ui, theme, {}, () => { closed = true; });
 	assert.equal(menu.capturesViewportInput, true);
@@ -164,14 +160,21 @@ ctx.ui.custom = async (factory) => {
 	for (const key of menuKeys) menu.handleInput(key);
 	assert.ok(closed, "Escape closes settings without reverting applied changes");
 };
-menuKeys = ["\r", "\r", "\u001b"];
+menuKeys = ["\u001b"];
 menuCheck = (text) => assert.match(text, /完整过程/);
-await commands.process("", ctx);
+const beforeOpen = readFileSync(preferences, "utf8");
+const beforeOpenLines = rows[0].render(160);
+await shortcuts["alt+o"](ctx);
+assert.equal(menuOpens, 1, "Alt+O must open settings, not toggle a group");
+assert.equal(readFileSync(preferences, "utf8"), beforeOpen, "open/Escape must not save preferences");
+assert.deepEqual(rows[0].render(160), beforeOpenLines);
+menuKeys = ["\r", "\r", "\u001b"];
+await shortcuts["alt+o"](ctx);
 assert.deepEqual(rows[0].render(160), [], "full -> fold -> answers through the menu");
 await commands.process("lines 7", ctx);
 menuKeys = ["\r", "\u001b[B", "\r", "\u001b"];
 menuCheck = (text) => { assert.match(text, /仅看回答/); assert.match(text, /折叠行数\s+7/); };
-await commands.process("  ", ctx);
+await shortcuts["alt+o"](ctx);
 assert.match(rows[0].render(160).join("\n"), /unique-output-a/, "answers -> full through the menu");
 menuKeys = ["\u001b"];
 menuCheck = (text) => { assert.match(text, /完整过程/); assert.match(text, /折叠行数\s+8/); };
@@ -205,10 +208,10 @@ assert.equal(pureWidget.handleMouse({ type: "click", button: "left", x: 0, y: 0,
 pureWidget = widget(ui, realTheme);
 assert.match(pureWidget.render(160).join("\n"), /▾ 过程/);
 assert.match(pureWidget.render(160).join("\n"), /\u001b\[1m/);
+menuCheck = (text) => assert.match(text, /折叠过程/);
+const pureBeforeOpen = widget(ui, realTheme).render(160);
 await shortcuts["alt+o"](ctx);
-assert.match(widget(ui, realTheme).render(160).join("\n"), /▸ 过程/, "shortcut must also collapse tool-less thinking");
-await shortcuts["alt+o"](ctx);
-assert.match(widget(ui, realTheme).render(160).join("\n"), /▾ 过程/);
+assert.deepEqual(widget(ui, realTheme).render(160), pureBeforeOpen, "opening settings must preserve tool-less group expansion");
 events.message_start({ message: assistant() }, ctx);
 events.message_update({ message: assistant(thought("流式思考"), call("live")) }, ctx);
 const liveDef = resolver("custom-tool", () => undefined);
@@ -218,32 +221,41 @@ assert.match(live.render(160).join("\n"), /partial/);
 events.tool_execution_end({ toolCallId: "live", result: { content: [{ type: "text", text: "broken" }] }, isError: true }, ctx);
 await commands.process("answers", ctx);
 assert.match(live.render(160).join("\n"), /1 个失败/);
-const savedBeforeShortcut = readFileSync(preferences, "utf8");
+menuCheck = (text) => assert.match(text, /仅看回答/);
+const opensBeforeAnswers = menuOpens;
 await shortcuts["alt+o"](ctx);
-assert.equal(readFileSync(preferences, "utf8"), savedBeforeShortcut);
-await commands.process("fold", ctx);
-// Two groups distinguish latest-only toggling from a global expansion switch.
+assert.equal(menuOpens, opensBeforeAnswers + 1, "settings must open in answers mode too");
+// Selecting fold from the shortcut menu clears overrides on older and running groups.
 branch = [
 	{ type: "message", message: assistant(call("a")) },
 	{ type: "message", message: result("a", "older-output") },
 	{ type: "message", message: assistant({ type: "text", text: "分隔正文" }, call("live")) },
 ];
 events.session_tree({}, ctx);
-const olderLines = rows[0].render(160);
-const shortcutPreferences = readFileSync(preferences, "utf8");
+rows[0].setExpanded(false);
+await commands.process("full", ctx);
+await commands.process("toggle 1", ctx);
+await commands.process("toggle 1", ctx);
+assert.match(rows[0].render(160).join("\n"), /▾ 过程 #1/);
+assert.match(live.render(160).join("\n"), /▾ 过程 #2/);
+menuKeys = ["\r", "\u001b"];
+menuCheck = (text) => assert.match(text, /完整过程/);
 await shortcuts["alt+o"](ctx);
-assert.match(live.render(160).join("\n"), /▾ 过程 #2/, "shortcut must expand the latest running group");
-assert.deepEqual(rows[0].render(160), olderLines, "older groups must remain unchanged");
-await shortcuts["alt+o"](ctx);
+assert.match(rows[0].render(160).join("\n"), /▸ 过程 #1/);
 assert.match(live.render(160).join("\n"), /▸ 过程 #2/);
-assert.equal(readFileSync(preferences, "utf8"), shortcutPreferences);
+assert.deepEqual(JSON.parse(readFileSync(preferences, "utf8")), { mode: "fold", lines: 8 });
 branch = [];
 events.session_tree({}, ctx);
+menuKeys = ["\u001b"];
+menuCheck = (text) => assert.match(text, /折叠过程/);
+const opensBeforeEmpty = menuOpens;
 await shortcuts["alt+o"](ctx);
-assert.deepEqual(notices.pop(), { message: "未找到过程组", level: "warning" });
+assert.equal(menuOpens, opensBeforeEmpty + 1, "settings must open without any groups");
+const opensBeforeHeadless = menuOpens;
+await shortcuts["alt+o"]({ ...ctx, mode: "rpc" });
+assert.equal(menuOpens, opensBeforeHeadless, "non-TUI invocations must not open a local menu");
 await commands.process("answers", ctx);
 events.session_shutdown({}, ctx);
-await shortcuts["alt+o"](ctx);
 assert.equal(label, undefined);
 assert.equal(widget, undefined);
 assert.equal(transformer("unchanged"), "unchanged");
@@ -300,4 +312,4 @@ await fresh("lines 6", ctx);
 assert.deepEqual(JSON.parse(readFileSync(join(process.env.PI_CODING_AGENT_DIR, "process-fold.json"), "utf8")), { mode: "fold", lines: 6 });
 assert.deepEqual(JSON.parse(readFileSync(preferences, "utf8")), { mode: "fold", lines: 3 });
 process.env.PI_CODING_AGENT_DIR = agentDir;
-console.log("process-fold: projection, renderers, menu, Alt+O shortcut, live updates, persistence across instances, profile isolation, invalid data and failed-save checks passed");
+console.log("process-fold: projection, renderers, menu, Alt+O settings shortcut, live updates, persistence across instances, profile isolation, invalid data and failed-save checks passed");
